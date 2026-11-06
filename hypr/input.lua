@@ -7,10 +7,7 @@ hl.config({
   input = {
     -- Use multiple keyboard layouts and switch between them with Left Alt + Right Alt.
     kb_layout = "us",
-    kb_options = "compose:caps,shift:both_capslock_cancel,grp:alts_toggle",
-
-    -- Use a specific keyboard variant if needed (e.g. intl for international keyboards).
-    -- kb_variant = "intl",
+    kb_options = "shift:both_capslock_cancel,grp:alts_toggle",
 
     -- Change speed of keyboard repeat.
     repeat_rate = 40,

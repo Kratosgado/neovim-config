@@ -8,6 +8,10 @@ return {
           kiro = { cmd = { "kiro-cli" } },
           claude = { cmd = { "claude" } },
           freebuff = { cmd = { "freebuff" } },
+          gemini = {
+            cmd = { "gemini" },
+            is_proc = "\\<\\(gemini\\|antigravity\\|agy\\)\\>",
+          },
         },
       },
     },
@@ -103,6 +107,13 @@ return {
           require("sidekick.cli").toggle({ name = "kiro", focus = true })
         end,
         desc = "Sidekick Toggle Kiro",
+      },
+      {
+        "<leader>ag",
+        function()
+          require("sidekick.cli").toggle({ name = "gemini", focus = true })
+        end,
+        desc = "Sidekick Toggle Gemini (Antigravity)",
       },
     },
   },

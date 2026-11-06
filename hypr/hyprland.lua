@@ -27,3 +27,15 @@ require("default.hypr.toggles")
 
 -- Add any other personal Hyprland configuration below.
 -- o.window("qemu", { workspace = "5" })
+
+-- App workspace assignments
+-- Browser always opens on workspace 1
+o.window("((google-)?[cC]hrom(e|ium)|[bB]rave-browser|[mM]icrosoft-edge|Vivaldi-stable|helium|[fF]irefox|zen|librewolf)", { workspace = "1" })
+
+-- Lutris always opens on workspace 5
+o.window("net.lutris.Lutris", { workspace = "5" })
+
+-- Keep the session awake while a Proton/Wine game window is focused.
+-- Controller input is not seat activity, so without this Omarchy's idle
+-- timer fires after 150s even though the game is being played.
+o.window("steam_app_.*", { idle_inhibit = "focus" })

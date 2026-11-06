@@ -143,11 +143,6 @@ eval "$(zoxide init zsh)"
 
 [ -f ~/.fzf.zsh ] && source ~/.fzf.zsh
 
-#THIS MUST BE AT THE END OF THE FILE FOR SDKMAN TO WORK!!!
-export SDKMAN_DIR="$HOME/.sdkman"
-[[ -s "$HOME/.sdkman/bin/sdkman-init.sh" ]] && source "$HOME/.sdkman/bin/sdkman-init.sh"
-export GRADLE_USER_HOME=$GRADLE_HOME
-
 # opencode
 export PATH=/home/esslifie/.opencode/bin:$PATH
 
@@ -186,3 +181,5 @@ export MCP_AUTH_TOKEN="$(grep -m1 "^MCP_AUTH_TOKEN=" "$HOME/projects/configs/Loc
 ## [/Completion]
 
 export PATH="/home/esslifie/.shorebird/bin:$PATH"
+
+. "$HOME/.local/share/../bin/env"

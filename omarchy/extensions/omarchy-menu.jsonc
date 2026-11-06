@@ -26,5 +26,10 @@
   //
   // Example: replace the default About action by reusing the same id. Existing
   // fields are kept unless overridden.
+
+  // OpenClaw is not installed and not wanted: hide its rows in
+  // Setup > Defaults > Agent and Install > AI.
+  "setup.default.agent.openclaw": {"when": "false"},
+  "install.ai.openclaw": {"when": "false"},
   // "about": {"icon":"","label":"About","action":"omarchy-launch-or-focus-tui \"zsh -c 'fastfetch; read -k 1'\""},
 }
