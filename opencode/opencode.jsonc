@@ -1,72 +1,72 @@
 {
   "$schema": "https://opencode.ai/config.json",
 
-  // Default model - free stealth model, zero-retention policy
-  "model": "opencode/x-preview-f-free",
+  // Default model
+  "model": "apinex/free/deepseek-v4.1-flash",
 
-  // Free model for lightweight tasks (titles, summaries)
-  "small_model": "opencode/nemotron-3.5-lightning-free",
-
-  "provider": {
+  "providers": {
     "github": {
-      "options": {
+      "settings": {
         "timeout": 300000,
       },
     },
     // Add OpenRouter for free models
     "openrouter": {
-      "options": {
+      "settings": {
         "timeout": 120000,
+      },
+    },
+    "amd": {
+      "package": "@ai-sdk/openai-compatible",
+      "name": "AMD",
+      "settings": {
+        "baseURL": "https://api.tokenlab.amd.com/v1",
+        "apiKey": "{file:~/.local/share/opencode/secrets/amd-key}",
+      },
+    },
+    "apinex": {
+      "package": "@ai-sdk/openai-compatible",
+      "name": "APInex",
+      "settings": {
+        "baseURL": "https://api.apinex.bond/v1",
+        "apiKey": "{file:~/.local/share/opencode/secrets/apinex-key}",
       },
     },
   },
 
   // Custom agents for different use cases
-  "agent": {
+  // V2 agent colors must be six-digit hex values.
+  "agents": {
     // Main coding agent
     "build": {
       "mode": "primary",
       "description": "Full-featured development agent for coding tasks",
-      "model": "opencode/x-preview-f-free",
-      "temperature": 0.3,
-      "color": "primary",
+      "model": "apinex/free/deepseek-v4.1-flash",
+      "color": "#7aa2f7",
     },
 
     // Planning agent - uses free model for analysis
     "plan": {
       "mode": "primary",
       "description": "Planning and analysis without code changes",
-      "model": "opencode/nemotron-3-ultra-free",
-      "temperature": 0.15,
-      "tools": {
-        "write": false,
-        "edit": false,
-        "bash": false,
-      },
-      "permission": {
-        "edit": "deny",
-        "bash": "deny",
-      },
-      "color": "accent",
+      "model": "opencode/nemotron-3.5-super-vl-free",
+      "permissions": [
+        { "action": "edit", "resource": "*", "effect": "deny" },
+        { "action": "shell", "resource": "*", "effect": "deny" },
+      ],
+      "color": "#bb9af7",
     },
 
     // Q&A agent - uses free model for questions
     "ask": {
       "mode": "primary",
       "description": "Answers questions and provides explanations using free models",
-      "model": "opencode/hy3-free",
-      "temperature": 0.2,
-      "tools": {
-        "write": false,
-        "edit": false,
-        "bash": false,
-      },
-      "permission": {
-        "edit": "deny",
-        "bash": "deny",
-        "write": "deny",
-      },
-      "color": "info",
+      "model": "opencode/glm-5.3-flash-free",
+      "permissions": [
+        { "action": "edit", "resource": "*", "effect": "deny" },
+        { "action": "shell", "resource": "*", "effect": "deny" },
+      ],
+      "color": "#7dcfff",
     },
 
     // Exploration agent - free model for codebase exploration
@@ -74,91 +74,103 @@
       "mode": "subagent",
       "description": "Fast codebase exploration and search",
       "model": "opencode/nemotron-3.5-lightning-free",
-      "temperature": 0.1,
-      "color": "success",
-      "tools": {
-        "write": false,
-        "edit": false,
-        "bash": false,
-      },
+      "color": "#9ece6a",
+      "permissions": [
+        { "action": "edit", "resource": "*", "effect": "deny" },
+        { "action": "shell", "resource": "*", "effect": "deny" },
+      ],
     },
 
     // General purpose subagent - uses free model
     "general": {
       "mode": "subagent",
       "description": "General-purpose tasks and research",
-      "model": "opencode/x-preview-f-free",
-      "temperature": 0.3,
+      "model": "apinex/free/deepseek-v4.1-flash",
     },
     "search": {
       "mode": "subagent",
       "description": "Ultra-fast codebase grep & navigation",
       "model": "opencode/nemotron-3.5-lightning-free",
-      "temperature": 0.0,
-      "color": "info",
+      "color": "#7dcfff",
     },
 
     // Commit agent - commits changes with proper format
     "commit": {
       "mode": "subagent",
       "description": "Commits git changes with conventional commit format",
-      "model": "opencode/x-preview-f-free",
-      "temperature": 0.1,
-      "color": "warning",
+      "model": "apinex/free/deepseek-v4.1-flash",
+      "color": "#e0af68",
     },
 
     "pr": {
       "mode": "subagent",
       "description": "Creates a PR and comments on the Jira ticket in plain language",
-      "model": "opencode/x-preview-f-free",
-      "prompt": "Use git-town diff-parent to know what changed and git-town branch to know the parent of this branch, then create a PR with the parent as the base. After creating the PR, comment on the Jira ticket the user provides explaining what was done in plain, non-technical language — as if explaining to a product manager. Keep it to 2-4 sentences.",
-      "temperature": 0.1,
-      "color": "info",
+      "model": "apinex/free/deepseek-v4.1-flash",
+      "system": "Use git-town diff-parent to know what changed and git-town branch to know the parent of this branch, then create a PR with the parent as the base. After creating the PR, comment on the Jira ticket the user provides explaining what was done in plain, non-technical language — as if explaining to a product manager. Keep it to 2-4 sentences.",
+      "request": {
+        "body": {
+          "temperature": 0.1,
+        },
+      },
+      "color": "#7dcfff",
     },
 
     "review-diff": {
       "mode": "subagent",
       "description": "Reviews branch changes using git-town diff-parent",
       "model": "opencode/big-pickle",
-      "prompt": "Use git-town diff-parent to get the diff of changes on this branch vs its parent. Review the changes for: correctness, edge cases, security issues, code quality, and consistency with existing patterns. Report findings as: Summary (one sentence), Issues (ordered by severity), Suggestions (non-blocking), and a Verdict (Approve / Request changes / Needs discussion).",
-      "temperature": 0.1,
-      "color": "warning",
-      "tools": {
-        "write": false,
-        "edit": false,
+      "system": "Use git-town diff-parent to get the diff of changes on this branch vs its parent. Review the changes for: correctness, edge cases, security issues, code quality, and consistency with existing patterns. Report findings as: Summary (one sentence), Issues (ordered by severity), Suggestions (non-blocking), and a Verdict (Approve / Request changes / Needs discussion).",
+      "request": {
+        "body": {
+          "temperature": 0.1,
+        },
       },
-      "permission": {
-        "edit": "deny",
-        "write": "deny",
-      },
+      "color": "#e0af68",
+      "permissions": [{ "action": "edit", "resource": "*", "effect": "deny" }],
     },
   },
 
   // MCP servers
   "mcp": {
-    "jira": {
-      "type": "remote",
-      "url": "https://mcp.atlassian.com/v1/sse",
-      "enabled": true,
+    "servers": {
+      "jira": {
+        "type": "remote",
+        "url": "https://mcp.atlassian.com/v1/sse",
+      },
+      "bitshift-coolify": {
+        "type": "remote",
+        "url": "https://coolify.bitshiftdevs.com/mcp",
+        "headers": {
+          "Authorization": "Bearer {file:~/.local/share/opencode/secrets/coolify-token}",
+        },
+      },
+      "orbit": {
+        "type": "remote",
+        "url": "https://bitshift-orbit.vercel.app/api/mcp",
+        "headers": {
+          "Authorization": "Bearer {file:~/.local/share/opencode/secrets/orbit-token}",
+        },
+      },
     },
   },
 
   // Default agent is 'build' for coding
   "default_agent": "build",
 
-  "contextPaths": ["~/.config/nvim/CODE_STYLE.md"],
+  "instructions": ["~/.config/nvim/CODE_STYLE.md"],
 
-  "autoupdate": true,
+  // Replaces V1 "autoupdate": true
+  "update": "auto",
 
-  "permission": {
-    "bash": "allow",
-    "edit": "allow",
-  },
+  "permissions": [
+    { "action": "shell", "resource": "*", "effect": "allow" },
+    { "action": "edit", "resource": "*", "effect": "allow" },
+  ],
 
   "compaction": {
     "auto": true,
-    "prune": true,
-    "reserved": 10000,
+    // Token buffer kept free before auto-compaction (was `reserved`: 10000).
+    "buffer": 10000,
   },
 
   "share": "manual",

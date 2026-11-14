@@ -52,6 +52,14 @@ if [[ -L "$HOME/.config/omarchy" && "$(readlink -f "$HOME/.config/omarchy")" == 
     echo "Restored $HOME/.config/omarchy from backup"
   fi
 fi
+if [[ -L "$HOME/.config/opencode" && "$(readlink -f "$HOME/.config/opencode")" == "$(readlink -f "$HOME/.config/nvim/opencode")" ]]; then
+  rm "$HOME/.config/opencode"
+  echo "Removed $HOME/.config/opencode"
+  if [[ -e "$HOME/.config/opencode.pre-nvim-config" || -L "$HOME/.config/opencode.pre-nvim-config" ]]; then
+    mv "$HOME/.config/opencode.pre-nvim-config" "$HOME/.config/opencode"
+    echo "Restored $HOME/.config/opencode from backup"
+  fi
+fi
 remove "$HOME/.config/kitty"
 remove "$HOME/.claude"
 remove "$HOME/.config/tmux"

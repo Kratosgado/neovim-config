@@ -1,19 +1,51 @@
 {
   "bar": {
-    "centerAnchor": "omarchy.clock",
     "layout": {
       "center": [
-        {
-          "id": "omarchy.indicators"
-        },
         {
           "format": "dddd HH:mm",
           "formatAlt": "d MMMM 'W'ww yyyy",
           "id": "omarchy.clock",
           "verticalFormat": "HH\n—\nmm"
-        },
+        }
+      ],
+      "centerBegin": [
         {
-          "id": "omarchy.keyboard-layout"
+          "id": "omarchy.indicators"
+        }
+      ],
+      "centerEnd": [
+        {
+          "cities": [
+            {
+              "name": "Accra",
+              "zone": "Africa/Accra"
+            },
+            {
+              "name": "Dubai",
+              "zone": "Asia/Dubai"
+            },
+            {
+              "name": "Tokyo",
+              "zone": "Asia/Tokyo"
+            },
+            {
+              "name": "Los Angeles",
+              "zone": "America/Los_Angeles"
+            },
+            {
+              "name": "New York",
+              "zone": "America/New_York"
+            },
+            {
+              "lat": 43.70643,
+              "lon": -79.39864,
+              "name": "Toronto",
+              "region": "Ontario, CA",
+              "zone": "America/Toronto"
+            }
+          ],
+          "id": "omarchy.elsewhen"
         },
         {
           "id": "omarchy.weather"
@@ -27,22 +59,22 @@
           "id": "omarchy.menu"
         },
         {
-          "id": "tornikegomareli.spaces",
-          "showApps": "all",
-          "iconStyle": "color",
-          "iconSize": 16,
-          "groupApps": true,
+          "activeStyle": "accent",
+          "density": "normal",
           "dimUnfocused": true,
           "focusedTitle": false,
-          "titleLength": 32,
-          "tooltips": true,
-          "activeStyle": "accent",
+          "groupApps": true,
+          "hideEmpty": true,
+          "holdSuperNumbers": true,
+          "iconSize": 16,
+          "iconStyle": "color",
+          "id": "tornikegomareli.spaces",
           "labelStyle": "number",
           "pillBackground": false,
-          "density": "normal",
           "settingsButton": "never",
-          "hideEmpty": true,
-          "holdSuperNumbers": true
+          "showApps": "all",
+          "titleLength": 32,
+          "tooltips": true
         }
       ],
       "right": [
@@ -50,13 +82,16 @@
           "id": "omarchy.tray"
         },
         {
+          "id": "flux"
+        },
+        {
+          "id": "omarchy.keyboard-layout"
+        },
+        {
           "id": "juancasanueva.system-monitor"
         },
         {
           "id": "omarcraft.productivity"
-        },
-        {
-          "id": "devgtv.docker"
         },
         {
           "id": "omarchy.agents"
@@ -77,10 +112,15 @@
           "id": "omarchy.power",
           "showPercentage": true
         }
-      ]
+      ],
+      "tray": []
     },
     "position": "top",
     "transparent": false
+  },
+  "dock": {
+    "autohide": false,
+    "position": "bottom"
   },
   "idle": {
     "lock": 300,

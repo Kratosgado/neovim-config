@@ -76,4 +76,20 @@ symlink_with_backup "$NVIM_DIR/omarchy" "$HOME/.config/omarchy"
 # 11. Foot
 symlink_with_backup "$NVIM_DIR/foot" "$HOME/.config/foot"
 
+# 12. OpenCode
+symlink_with_backup "$NVIM_DIR/opencode" "$HOME/.config/opencode"
+
+# OpenCode reads provider and MCP credentials from files under its data dir.
+# The values are machine-specific and never committed, so only create the
+# directory and report what still has to be filled in.
+OPENCODE_DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/opencode"
+OPENCODE_SECRETS_DIR="$OPENCODE_DATA_DIR/secrets"
+mkdir -p "$OPENCODE_SECRETS_DIR"
+chmod 700 "$OPENCODE_SECRETS_DIR"
+for secret in apinex-key coolify-token orbit-token; do
+  if [[ ! -s "$OPENCODE_SECRETS_DIR/$secret" ]]; then
+    warn "Missing OpenCode secret '$OPENCODE_SECRETS_DIR/$secret'. The matching provider or MCP server will not authenticate until it exists."
+  fi
+done
+
 echo "Setup complete! Restart your terminal or run 'source ~/.bashrc' (Bash) or 'source ~/.zshrc' (Zsh)."

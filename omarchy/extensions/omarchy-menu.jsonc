@@ -27,9 +27,17 @@
   // Example: replace the default About action by reusing the same id. Existing
   // fields are kept unless overridden.
 
-  // OpenClaw is not installed and not wanted: hide its rows in
-  // Setup > Defaults > Agent and Install > AI.
+  // OpenClaw and Codex are not installed and not wanted: hide their rows in
+  // Setup > Defaults > Agent (and Install > AI, for OpenClaw).
   "setup.default.agent.openclaw": {"when": "false"},
   "install.ai.openclaw": {"when": "false"},
+  "setup.default.agent.codex": {"when": "false"},
+
+  // Containers run on rootless podman: no daemon, no root-owned socket, so the
+  // docker-group/polkit dance does not apply. Hide both sudoless-docker rows and
+  // point the database installer at the rootless podman one.
+  "setup.security.sudoless-docker": {"when": "false"},
+  "remove.security.sudoless-docker": {"when": "false"},
+  "install.development.docker-dbs": {"label": "Podman DB", "action": "omarchy-launch-floating-terminal-with-presentation omarchy-install-podman-dbs"},
   // "about": {"icon":"","label":"About","action":"omarchy-launch-or-focus-tui \"zsh -c 'fastfetch; read -k 1'\""},
 }

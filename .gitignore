@@ -16,3 +16,6 @@ claude/jobs
 
 # Omarchy shell plugins are git-managed clones (omarchy plugin add/update)
 omarchy/plugins/
+
+# OpenCode machine-local service credentials
+opencode/service.json

@@ -9,7 +9,7 @@ do
     pcall(dofile, fathom)
   end
 end
-o.bind("SUPER + GRAVE", "Toggle floating window peek", "omarchy-shell b.peek toggle")
+o.rebind("SUPER + grave", "Toggle floating window peek", "omarchy-shell b.peek toggle")
 
 -- fathom: end
 
@@ -18,27 +18,23 @@ hl.unbind("SUPER + W")
 hl.unbind("SUPER + BACKSPACE")
 o.bind("SUPER + BACKSPACE", "Close window", hl.dsp.window.close())
 
--- Open OpenCode exactly like the menu row
--- (Setup > Defaults > Agent > OpenCode), which sets the default agent and
--- launches it in ~/Work. Was: ChatGPT web app.
-hl.unbind("SUPER + SHIFT + A")
-o.bind("SUPER + SHIFT + A", "OpenCode", "omarchy-default-agent opencode")
+o.rebind("SUPER + SHIFT + A", "Agent console", hl.dsp.workspace.toggle_special("qconsole"))
 
--- See current bindings and descriptions:
---   omarchy menu keybindings --print
+o.rebind("SUPER + SHIFT + D", "Containers", { tui = "omarchy-launch-podman-tui" })
 
 -- Add a new binding.
 o.bind("SUPER + SHIFT + R", "SSH", "foot -e ssh bet24")
 
--- Open Telegram with Super+Shift+T
-o.bind("SUPER + SHIFT + T", "Telegram", "/usr/bin/Telegram")
+o.rebind("SUPER + SHIFT + T", "Telegram", "/usr/bin/Telegram")
+o.bind("SUPER + ALT + T", "Activity", { tui = "btop" })
 
--- Change an existing binding by unbinding it first, then binding the key again.
--- This example changes SUPER+SPACE from the launcher to the Omarchy root menu.
--- hl.unbind("SUPER + SPACE")
--- o.bind("SUPER + SPACE", "Omarchy menu", "omarchy-menu toggle root")
+-- flea --default: begin. Written by `flea --default`; `flea --default off` removes the block whole.
+hl.unbind("SUPER + SHIFT + F")
+o.bind("SUPER + SHIFT + F", "File manager", { launch = "flea --gui" })
+hl.unbind("SUPER + ALT + SHIFT + F")
+o.bind("SUPER + ALT + SHIFT + F", "File manager (cwd)", { launch = 'flea --gui "$(omarchy-cmd-terminal-cwd)"' })
+-- flea --default: end.
 
--- Logitech MX Keys examples:
--- o.bind("SUPER + SHIFT + S", nil, "omarchy-capture-screenshot")omarchy plugin add https://github.com/devgtv/omarchy-docker.git --enable
--- o.bind("SUPER + H", nil, "voxtype record toggle")
--- o.bind("SUPER + PERIOD", nil, "omarchy-shell shell toggle omarchy.emojis")
+-- flea --picker: begin. Written by `flea --picker`; `flea --picker off` removes the block whole.
+o.window("com.thisisgm.flea.picker", { tag = "+floating-window" })
+-- flea --picker: end.
