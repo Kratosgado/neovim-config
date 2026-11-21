@@ -79,6 +79,9 @@ symlink_with_backup "$NVIM_DIR/foot" "$HOME/.config/foot"
 # 12. OpenCode
 symlink_with_backup "$NVIM_DIR/opencode" "$HOME/.config/opencode"
 
+# 13. Helix
+symlink_with_backup "$NVIM_DIR/helix" "$HOME/.config/helix"
+
 # OpenCode reads provider and MCP credentials from files under its data dir.
 # The values are machine-specific and never committed, so only create the
 # directory and report what still has to be filled in.

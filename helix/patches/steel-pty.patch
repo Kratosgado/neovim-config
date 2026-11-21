@@ -1,0 +1,373 @@
+diff --git i/src/lib.rs w/src/lib.rs
+index 9222fef..3e45708 100644
+--- i/src/lib.rs
++++ w/src/lib.rs
+@@ -7,7 +7,7 @@ use abi_stable::{
+     RMut,
+ };
+ use config::{ColorAttribute, SrgbaTuple, TermConfig};
+-use portable_pty::{Child, CommandBuilder, NativePtySystem, PtyPair, PtySize, PtySystem};
++use portable_pty::{Child, CommandBuilder, MasterPty, NativePtySystem, PtySize, PtySystem};
+ use std::{
+     io::{Read, Write},
+     sync::{
+@@ -64,7 +64,7 @@ struct PtyProcess {
+     cancellation_token_sender: Sender<()>,
+     command_sender: Sender<u8>,
+     async_receiver: Arc<Mutex<mpsc::UnboundedReceiver<String>>>,
+-    pty_system: PtyPair,
++    master: Box<dyn MasterPty + Send>,
+     child: Box<dyn Child + Send + Sync + 'static>,
+     writer: WriterWrapper,
+ }
+@@ -115,7 +115,7 @@ impl PtyProcess {
+     // and those bounds checks should be implemented on
+     // the conversion
+     pub fn resize(&mut self, rows: usize, cols: usize) -> RResult<FFIValue, RBoxError> {
+-        match self.pty_system.master.resize(PtySize {
++        match self.master.resize(PtySize {
+             rows: rows as u16,
+             cols: cols as u16,
+             pixel_width: 0,
+@@ -715,6 +715,9 @@ fn spawn_in_pty(mut cmd: CommandBuilder) -> PtyProcess {
+         .unwrap();
+ 
+     let child = pair.slave.spawn_command(cmd).unwrap();
++    // Close our copy of the slave side. If the parent keeps it open, reads on the
++    // master never hit EOF on Linux, so the terminal hangs after the program exits.
++    drop(pair.slave);
+ 
+     // Read the output in another thread.
+     // This is important because it is easy to encounter a situation
+@@ -811,7 +814,7 @@ fn spawn_in_pty(mut cmd: CommandBuilder) -> PtyProcess {
+         command_sender,
+         // output_receiver: rx,
+         async_receiver: Arc::new(Mutex::new(async_receiver)),
+-        pty_system: pair,
++        master: pair.master,
+         child,
+         writer: writer_clone,
+     }
+diff --git i/term.scm w/term.scm
+index a5e296f..e03c7b5 100644
+--- i/term.scm
++++ w/term.scm
+@@ -250,13 +250,25 @@
+         (pop-last-component! (Terminal-name term))
+         (helix-await-callback (async-try-read-line *pty-process*)
+                               (lambda (line)
+-                                (when line
+-                                  (callback-function *vte* line)
+-                                  ;; Kick off the terminal loop again
+-                                  (terminal-loop-inner))))))
++                                (if line
++                                    (begin
++                                      (callback-function *vte* line)
++                                      ;; Kick off the terminal loop again
++                                      (terminal-loop-inner))
++                                    ;; The shell exited: close the window and forget the terminal
++                                    (remove-exited-terminal! term))))))
+ 
+   (terminal-loop-inner))
+ 
++(define (remove-exited-terminal! term)
++  (stop-terminal term)
++  (reset-editor-clip!)
++  (define remaining
++    (filter (lambda (t) (not (eq? t term))) (TerminalRegistry-terminals *terminal-registry*)))
++  (set-TerminalRegistry-terminals! *terminal-registry* remaining)
++  (set-TerminalRegistry-cursor! *terminal-registry* (if (null? remaining) #f 0))
++  (enqueue-thread-local-callback (lambda () void)))
++
+ (define (stop-terminal terminal)
+   ;; Kill the underlying process
+   (kill-pty-process! (Terminal-*pty-process* terminal))
+@@ -293,7 +305,7 @@
+   ;; Update the box to now show this
+   (set-box! (Terminal-focused? term) #t)
+ 
+-  (set-editor-clip-right! 0)
++  (reset-editor-clip!)
+ 
+   ;; Mark the terminal as active, only if it isn't active already.
+   ;; We don't want to push this component again if it already is
+@@ -331,6 +343,13 @@
+ ;; (set-terminal-fraction fract)
+ ;; ```
+ (provide set-terminal-fraction)
++;; Exposed for helix/sidekick.scm (persistent, scriptable terminals)
++(provide show-term
++         hide-term
++         Terminal-*pty-process*
++         Terminal-active
++         Terminal-focused?
++         Terminal-name)
+ (define (set-terminal-fraction fract)
+   (set! stashed-area #f)
+   (set! *terminal-fraction* fract))
+@@ -355,6 +374,89 @@
+   (term-resize-from-term state (max 1 (- h 2)) (max 1 (- w 2)))
+   (area x y w h))
+ 
++;;;; Docked layouts
++;; Each terminal is drawn as 'float (centered popup), 'bottom (panel under the editor)
++;; or 'right (panel beside the editor). Docked panels shrink the editor with the
++;; editor clip, so they sit next to the code instead of over it.
++
++(define *terminal-layouts* (hash))
++(define *shell-terminal-layout* 'float)
++(define *layout-fractions* (hash 'bottom 3/10 'right 4/10))
++
++(provide set-terminal-layout!
++         set-shell-terminal-layout!
++         set-terminal-layout-fraction!
++         reset-editor-clip!)
++
++;;@doc
++;; Draw the terminal called `name` as 'float, 'bottom or 'right.
++(define (set-terminal-layout! name layout)
++  (set! *terminal-layouts* (hash-insert *terminal-layouts* name layout))
++  void)
++
++;;@doc
++;; Layout for shells opened with :open-term / :new-term ('float, 'bottom or 'right).
++(define (set-shell-terminal-layout! layout)
++  (set! *shell-terminal-layout* layout)
++  void)
++
++;;@doc
++;; Share of the screen a docked layout takes, e.g. (set-terminal-layout-fraction! 'bottom 3/10)
++(define (set-terminal-layout-fraction! layout fraction)
++  (set! *layout-fractions* (hash-insert *layout-fractions* layout fraction))
++  void)
++
++(define (terminal-layout state)
++  (define name (Terminal-name state))
++  (cond
++    [(hash-contains? *terminal-layouts* name) (hash-ref *terminal-layouts* name)]
++    [(starts-with? name "Terminal-") *shell-terminal-layout*]
++    [else 'float]))
++
++;; Only touch the editor clip when it changes, since it relayouts the editor.
++(define *clip-bottom* 0)
++(define *clip-right* 0)
++
++(define (clip-bottom! n)
++  (unless (equal? n *clip-bottom*)
++    (set! *clip-bottom* n)
++    (set-editor-clip-bottom! n)))
++
++(define (clip-right! n)
++  (unless (equal? n *clip-right*)
++    (set! *clip-right* n)
++    (set-editor-clip-right! n)))
++
++;;@doc
++;; Give the editor its full area back. Docked terminals still on screen re-apply
++;; their clip on the next render.
++(define (reset-editor-clip!)
++  (set! *clip-bottom* 0)
++  (set! *clip-right* 0)
++  (set-editor-clip-bottom! 0)
++  (set-editor-clip-right! 0))
++
++(define (resize-to-area! state a)
++  (term-resize-from-term state (max 1 (- (area-height a) 2)) (max 1 (- (area-width a) 2)))
++  a)
++
++(define (layout-area state rect)
++  (define layout (terminal-layout state))
++  (cond
++    [(equal? layout 'bottom)
++     (define h (max 6 (round (* (hash-ref *layout-fractions* 'bottom) (area-height rect)))))
++     (clip-bottom! h)
++     (resize-to-area! state
++                      (area (area-x rect)
++                            (+ (area-y rect) (- (area-height rect) h))
++                            (- (area-width rect) *clip-right*)
++                            h))]
++    [(equal? layout 'right)
++     (define w (max 20 (round (* (hash-ref *layout-fractions* 'right) (area-width rect)))))
++     (clip-right! w)
++     (resize-to-area! state (area (+ (area-x rect) (- (area-width rect) w)) (area-y rect) w (area-height rect)))]
++    [else (alternative-calculate-area state rect)]))
++
+ ;; We don't need to run this on _every_ frame. Just when
+ ;; something has actually changed.
+ (define (calculate-block-area state rect)
+@@ -460,10 +562,11 @@
+ 
+   (define now (instant/now))
+ 
+-  ;; If this is still alive, keep it around
+-  (unless (unbox (Terminal-kill-switch state))
++  ;; If this is still alive, keep it around. A hidden terminal can get one more
++  ;; render before its component is popped; skip it so it doesn't re-apply its clip.
++  (unless (or (unbox (Terminal-kill-switch state)) (not (unbox (Terminal-active state))))
+ 
+-    (define block-area (alternative-calculate-area state rect))
++    (define block-area (layout-area state rect))
+ 
+     (define x-offset (+ 1 (area-x block-area)))
+     (define y-offset (+ 1 (area-y block-area)))
+@@ -474,7 +577,9 @@
+ 
+     (define color-cursor-fg (or (style->fg (theme->fg *helix.cx*)) Color/White))
+     ;; If the background is missing?
+-    (define color-cursor-bg (style->bg (theme->bg *helix.cx*)))
++    ;; Transparent themes have no background color; fall back to a scratch Color so
++    ;; indexed/rgb cell colors have something to write into.
++    (define color-cursor-bg (or (style->bg (theme->bg *helix.cx*)) (Color/rgb 0 0 0)))
+ 
+     (define *vte* (Terminal-*vte* state))
+     (define cursor (Terminal-cursor state))
+@@ -657,7 +762,7 @@
+             (begin
+ 
+               (set-box! (Terminal-active state) #f)
+-              (set-editor-clip-right! 0)
++              (reset-editor-clip!)
+ 
+               event-result/close)
+             (begin
+@@ -863,6 +968,13 @@
+     (pop-last-component! (Terminal-name debug-window))
+     (set! debug-window #f)))
+ 
++;; Hide a specific terminal, keeping its process running.
++(define (hide-term term)
++  (set-box! (Terminal-focused? term) #f)
++  (set-box! (Terminal-active term) #f)
++  (reset-editor-clip!)
++  (pop-last-component! (Terminal-name term)))
++
+ ;;@doc
+ ;; Hides the terminal
+ (define (hide-terminal)
+@@ -872,9 +984,19 @@
+   (when cursor
+     (set-box! (Terminal-focused? term) #f)
+     (set-box! (Terminal-active term) #f)
+-    (set-editor-clip-right! 0)
++    (reset-editor-clip!)
+     (pop-last-component! (Terminal-name term))))
+ 
++;;@doc
++;; Show the terminal, or hide it if it is on screen
++(provide toggle-term)
++(define (toggle-term)
++  (define cursor (TerminalRegistry-cursor *terminal-registry*))
++  (define term (and cursor (list-ref (TerminalRegistry-terminals *terminal-registry*) cursor)))
++  (if (and term (unbox (Terminal-active term)))
++      (hide-term term)
++      (open-term)))
++
+ ;;@doc
+ ;; Opens a new terminal
+ (define (open-term)
+@@ -1010,7 +1132,7 @@
+   (if (empty? (TerminalRegistry-terminals *terminal-registry*))
+       (begin
+         (set-TerminalRegistry-cursor! *terminal-registry* #f)
+-        (set-editor-clip-right! 0))
++        (reset-editor-clip!))
+       (set-TerminalRegistry-cursor! *terminal-registry* 0))
+ 
+   (enqueue-thread-local-callback (lambda () void)))
+@@ -1050,7 +1172,7 @@
+               (set-box! (Terminal-active state) #f)
+ 
+               ;; Reset the clipping back to 0 while its not active
+-              (set-editor-clip-right! 0)
++              (reset-editor-clip!)
+ 
+               event-result/close)
+             (begin
+@@ -1246,33 +1368,27 @@
+ 
+   (define (loop)
+     (if (unbox (Terminal-kill-switch term))
+-        (begin (set-editor-clip-right! 0) (pop-last-component! name))
++        (begin (reset-editor-clip!) (pop-last-component! name))
+         (helix-await-callback
+          (async-try-read-line *pty-process*)
+          (lambda (line)
+            (cond
+              [line (vte/advance-bytes *vte* line) (loop)]
+              [else
+-              (set-editor-clip-right! 0)   ;; stop-terminal doesn't reset the clip
++              (reset-editor-clip!)   ;; stop-terminal doesn't reset the clip
+               (stop-terminal term)
+-              (set-TerminalRegistry-terminals! *terminal-registry* '())
+-              (set-TerminalRegistry-cursor! *terminal-registry* #f)
+               (set! *command-terminal* #f)
+               (when on-exit (enqueue-thread-local-callback on-exit))])))))
+   (loop)
+ 
+-  (set-TerminalRegistry-terminals! *terminal-registry* (list term))
+-  (set-TerminalRegistry-cursor! *terminal-registry* 0)
+   (show-term term)
+   term)
+ 
+ (provide close-command-terminal)
+ (define (close-command-terminal)
+   (when *command-terminal*
+-    (set-editor-clip-right! 0)
++    (reset-editor-clip!)
+     (stop-terminal *command-terminal*)
+-    (set-TerminalRegistry-terminals! *terminal-registry* '())
+-    (set-TerminalRegistry-cursor! *terminal-registry* #f)
+     (set! *command-terminal* #f)))
+ 
+ ;; Like open-shell-command-in-terminal, but runs `program` directly in `cwd`
+@@ -1298,23 +1414,19 @@
+ 
+   (define (loop)
+     (if (unbox (Terminal-kill-switch term))
+-        (begin (set-editor-clip-right! 0) (pop-last-component! name))
++        (begin (reset-editor-clip!) (pop-last-component! name))
+         (helix-await-callback
+          (async-try-read-line *pty-process*)
+          (lambda (line)
+            (cond
+              [line (vte/advance-bytes *vte* line) (loop)]
+              [else
+-              (set-editor-clip-right! 0)
++              (reset-editor-clip!)
+               (stop-terminal term)
+-              (set-TerminalRegistry-terminals! *terminal-registry* '())
+-              (set-TerminalRegistry-cursor! *terminal-registry* #f)
+               (set! *command-terminal* #f)
+               (when on-exit (enqueue-thread-local-callback on-exit))])))))
+   (loop)
+ 
+-  (set-TerminalRegistry-terminals! *terminal-registry* (list term))
+-  (set-TerminalRegistry-cursor! *terminal-registry* 0)
+   (show-term term)
+   term)
+ 
+@@ -1338,22 +1450,18 @@
+ 
+   (define (loop)
+     (if (unbox (Terminal-kill-switch term))
+-        (begin (set-editor-clip-right! 0) (pop-last-component! name))
++        (begin (reset-editor-clip!) (pop-last-component! name))
+         (helix-await-callback
+          (async-try-read-line *pty-process*)
+          (lambda (line)
+            (cond
+              [line (vte/advance-bytes *vte* line) (loop)]
+              [else
+-              (set-editor-clip-right! 0)
++              (reset-editor-clip!)
+               (stop-terminal term)
+-              (set-TerminalRegistry-terminals! *terminal-registry* '())
+-              (set-TerminalRegistry-cursor! *terminal-registry* #f)
+               (set! *command-terminal* #f)
+               (when on-exit (enqueue-thread-local-callback on-exit))])))))
+   (loop)
+ 
+-  (set-TerminalRegistry-terminals! *terminal-registry* (list term))
+-  (set-TerminalRegistry-cursor! *terminal-registry* 0)
+   (show-term term)
+   term)

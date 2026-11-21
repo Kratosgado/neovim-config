@@ -60,6 +60,14 @@ if [[ -L "$HOME/.config/opencode" && "$(readlink -f "$HOME/.config/opencode")" =
     echo "Restored $HOME/.config/opencode from backup"
   fi
 fi
+if [[ -L "$HOME/.config/helix" && "$(readlink -f "$HOME/.config/helix")" == "$(readlink -f "$HOME/.config/nvim/helix")" ]]; then
+  rm "$HOME/.config/helix"
+  echo "Removed $HOME/.config/helix"
+  if [[ -e "$HOME/.config/helix.pre-nvim-config" || -L "$HOME/.config/helix.pre-nvim-config" ]]; then
+    mv "$HOME/.config/helix.pre-nvim-config" "$HOME/.config/helix"
+    echo "Restored $HOME/.config/helix from backup"
+  fi
+fi
 remove "$HOME/.config/kitty"
 remove "$HOME/.claude"
 remove "$HOME/.config/tmux"

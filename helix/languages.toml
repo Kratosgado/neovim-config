@@ -1,0 +1,266 @@
+# Language servers matching the Neovim (LazyVim + mason) setup.
+# Binaries come from mason (~/.local/share/nvim/mason/bin), which isn't on PATH,
+# so commands use absolute paths. rust-analyzer, clangd and dart are on PATH.
+
+# ---------------------------------------------------------------- servers
+
+[language-server.vtsls]
+command = "/home/kratosgado/.local/share/nvim/mason/bin/vtsls"
+args = ["--stdio"]
+
+[language-server.vtsls.config.vtsls]
+autoUseWorkspaceTsdk = true
+enableMoveToFileCodeAction = true
+
+[language-server.vtsls.config.vtsls.experimental.completion]
+enableServerSideFuzzyMatch = true
+
+# Vue support inside vtsls, like lua/plugins/vue.lua
+[[language-server.vtsls.config.vtsls.tsserver.globalPlugins]]
+name = "@vue/typescript-plugin"
+location = "/home/kratosgado/.local/share/nvim/mason/packages/vue-language-server/node_modules/@vue/language-server"
+languages = ["vue"]
+configNamespace = "typescript"
+enableForWorkspaceTypeScriptVersions = true
+
+[language-server.vtsls.config.typescript.inlayHints]
+enumMemberValues.enabled = true
+functionLikeReturnTypes.enabled = true
+parameterNames.enabled = "literals"
+parameterTypes.enabled = true
+propertyDeclarationTypes.enabled = true
+variableTypes.enabled = false
+
+[language-server.vue-language-server]
+command = "/home/kratosgado/.local/share/nvim/mason/bin/vue-language-server"
+args = ["--stdio"]
+
+[language-server.angular]
+command = "/home/kratosgado/.local/share/nvim/mason/bin/ngserver"
+args = [
+  "--stdio",
+  "--tsProbeLocations", "node_modules",
+  "--ngProbeLocations", "/home/kratosgado/.local/share/nvim/mason/packages/angular-language-server/node_modules",
+]
+required-root-patterns = ["angular.json", "project.json"]
+
+[language-server.eslint]
+command = "/home/kratosgado/.local/share/nvim/mason/bin/vscode-eslint-language-server"
+args = ["--stdio"]
+required-root-patterns = [
+  "eslint.config.*", ".eslintrc", ".eslintrc.*",
+]
+
+[language-server.eslint.config]
+validate = "on"
+experimental = { useFlatConfig = false }
+rulesCustomizations = []
+run = "onType"
+problems = { shortenToSingleLine = false }
+nodePath = ""
+workingDirectory = { mode = "auto" }
+codeAction = { disableRuleComment = { enable = true, location = "separateLine" }, showDocumentation = { enable = true } }
+
+[language-server.biome]
+command = "/home/kratosgado/.local/share/nvim/mason/bin/biome"
+args = ["lsp-proxy"]
+required-root-patterns = ["biome.json", "biome.jsonc"]
+
+[language-server.tailwindcss-ls]
+command = "/home/kratosgado/.local/share/nvim/mason/bin/tailwindcss-language-server"
+args = ["--stdio"]
+required-root-patterns = ["tailwind.config.*", "postcss.config.*", "package.json"]
+
+[language-server.svelteserver]
+command = "/home/kratosgado/.local/share/nvim/mason/bin/svelteserver"
+args = ["--stdio"]
+
+[language-server.vscode-json-language-server]
+command = "/home/kratosgado/.local/share/nvim/mason/bin/vscode-json-language-server"
+args = ["--stdio"]
+config = { provideFormatter = true, json = { validate = { enable = true } } }
+
+[language-server.yaml-language-server]
+command = "/home/kratosgado/.local/share/nvim/mason/bin/yaml-language-server"
+args = ["--stdio"]
+
+[language-server.taplo]
+command = "/home/kratosgado/.local/share/nvim/mason/bin/taplo"
+args = ["lsp", "stdio"]
+
+[language-server.marksman]
+command = "/home/kratosgado/.local/share/nvim/mason/bin/marksman"
+args = ["server"]
+
+[language-server.pyright]
+command = "/home/kratosgado/.local/share/nvim/mason/bin/pyright-langserver"
+args = ["--stdio"]
+
+[language-server.gopls]
+command = "/home/kratosgado/.local/share/nvim/mason/bin/gopls"
+
+[language-server.gopls.config]
+gofumpt = true
+usePlaceholders = true
+completeUnimported = true
+staticcheck = true
+hints = { assignVariableTypes = true, compositeLiteralFields = true, compositeLiteralTypes = true, constantValues = true, functionTypeParameters = true, parameterNames = true, rangeVariableTypes = true }
+
+[language-server.jdtls]
+command = "/home/kratosgado/.local/share/nvim/mason/bin/jdtls"
+
+# kotlin-lsp (JetBrains), as started by kotlin.nvim
+[language-server.kotlin-lsp]
+command = "/home/kratosgado/.local/share/nvim/mason/bin/intellij-server"
+args = ["--stdio"]
+
+[language-server.phpactor]
+command = "/home/kratosgado/.local/share/nvim/mason/bin/phpactor"
+args = ["language-server"]
+
+[language-server.prisma-language-server]
+command = "/home/kratosgado/.local/share/nvim/mason/bin/prisma-language-server"
+args = ["--stdio"]
+
+[language-server.solidity-ls]
+command = "/home/kratosgado/.local/share/nvim/mason/bin/solidity-ls"
+args = ["--stdio"]
+config = { solidity = { compileUsingRemoteVersion = "v0.8.26+commit.8a97fa7a" } }
+
+[language-server.sqls]
+command = "/home/kratosgado/.local/share/nvim/mason/bin/sqls"
+
+[language-server.lua-language-server]
+command = "/home/kratosgado/.local/share/nvim/mason/bin/lua-language-server"
+
+[language-server.lua-language-server.config.Lua]
+workspace = { checkThirdParty = false }
+codeLens = { enable = true }
+completion = { callSnippet = "Replace" }
+hint = { enable = true, setType = false, paramType = true, arrayIndex = "Disable" }
+
+[language-server.docker-langserver]
+command = "/home/kratosgado/.local/share/nvim/mason/bin/docker-langserver"
+args = ["--stdio"]
+
+[language-server.docker-compose-langserver]
+command = "/home/kratosgado/.local/share/nvim/mason/bin/docker-compose-langserver"
+args = ["--stdio"]
+
+[language-server.neocmakelsp]
+command = "/home/kratosgado/.local/share/nvim/mason/bin/neocmakelsp"
+args = ["stdio"]
+
+# ---------------------------------------------------------------- languages
+# Formatting: prettier (LazyVim prettier extra), stylua for Lua. Languages with the biome
+# server use bin/hx-format-js: biome when the project has a biome config, else prettier.
+
+[[language]]
+name = "typescript"
+language-servers = ["vtsls", "angular", "eslint", "biome", "tailwindcss-ls"]
+formatter = { command = "/home/kratosgado/.config/helix/bin/hx-format-js", args = ["%{buffer_name}"] }
+
+[[language]]
+name = "javascript"
+language-servers = ["vtsls", "eslint", "biome", "tailwindcss-ls"]
+formatter = { command = "/home/kratosgado/.config/helix/bin/hx-format-js", args = ["%{buffer_name}"] }
+
+[[language]]
+name = "tsx"
+language-servers = ["vtsls", "eslint", "biome", "tailwindcss-ls"]
+formatter = { command = "/home/kratosgado/.config/helix/bin/hx-format-js", args = ["%{buffer_name}"] }
+
+[[language]]
+name = "jsx"
+language-servers = ["vtsls", "eslint", "biome", "tailwindcss-ls"]
+formatter = { command = "/home/kratosgado/.config/helix/bin/hx-format-js", args = ["%{buffer_name}"] }
+
+[[language]]
+name = "vue"
+language-servers = ["vue-language-server", "vtsls", "eslint", "tailwindcss-ls"]
+formatter = { command = "/home/kratosgado/.local/share/nvim/mason/bin/prettier", args = ["--stdin-filepath", "%{buffer_name}"] }
+
+[[language]]
+name = "svelte"
+language-servers = ["svelteserver", "eslint", "tailwindcss-ls"]
+formatter = { command = "/home/kratosgado/.local/share/nvim/mason/bin/prettier", args = ["--stdin-filepath", "%{buffer_name}"] }
+
+[[language]]
+name = "html"
+language-servers = ["angular", "tailwindcss-ls"]
+formatter = { command = "/home/kratosgado/.local/share/nvim/mason/bin/prettier", args = ["--stdin-filepath", "%{buffer_name}"] }
+
+[[language]]
+name = "css"
+language-servers = ["tailwindcss-ls"]
+formatter = { command = "/home/kratosgado/.local/share/nvim/mason/bin/prettier", args = ["--stdin-filepath", "%{buffer_name}"] }
+
+[[language]]
+name = "scss"
+language-servers = ["tailwindcss-ls"]
+formatter = { command = "/home/kratosgado/.local/share/nvim/mason/bin/prettier", args = ["--stdin-filepath", "%{buffer_name}"] }
+
+[[language]]
+name = "json"
+language-servers = ["vscode-json-language-server", "biome"]
+formatter = { command = "/home/kratosgado/.config/helix/bin/hx-format-js", args = ["%{buffer_name}"] }
+
+[[language]]
+name = "jsonc"
+language-servers = ["vscode-json-language-server", "biome"]
+formatter = { command = "/home/kratosgado/.config/helix/bin/hx-format-js", args = ["%{buffer_name}"] }
+
+[[language]]
+name = "yaml"
+language-servers = ["yaml-language-server"]
+formatter = { command = "/home/kratosgado/.local/share/nvim/mason/bin/prettier", args = ["--stdin-filepath", "%{buffer_name}"] }
+
+[[language]]
+name = "markdown"
+language-servers = ["marksman"]
+formatter = { command = "/home/kratosgado/.local/share/nvim/mason/bin/prettier", args = ["--stdin-filepath", "%{buffer_name}"] }
+
+[[language]]
+name = "toml"
+language-servers = ["taplo"]
+
+[[language]]
+name = "python"
+language-servers = ["pyright"]
+
+[[language]]
+name = "go"
+language-servers = ["gopls"]
+
+[[language]]
+name = "java"
+language-servers = ["jdtls"]
+
+[[language]]
+name = "kotlin"
+language-servers = ["kotlin-lsp"]
+
+[[language]]
+name = "prisma"
+language-servers = ["prisma-language-server"]
+
+[[language]]
+name = "sql"
+language-servers = ["sqls"]
+
+[[language]]
+name = "lua"
+language-servers = ["lua-language-server"]
+formatter = { command = "/home/kratosgado/.local/share/nvim/mason/bin/stylua", args = ["--stdin-filepath", "%{buffer_name}", "-"] }
+
+[[language]]
+name = "dockerfile"
+language-servers = ["docker-langserver"]
+
+[[language]]
+name = "docker-compose"
+language-servers = ["docker-compose-langserver", "yaml-language-server"]
+
+[[language]]
+name = "cmake"
+language-servers = ["neocmakelsp"]

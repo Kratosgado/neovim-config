@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Formatter for languages that also run the biome language server.
+# Uses biome when the project has a biome.json/biome.jsonc (same rule that starts
+# the biome server in languages.toml), otherwise prettier. Reads stdin, writes stdout.
+#   hx-format-js <buffer path>
+set -euo pipefail
+
+mason="$HOME/.local/share/nvim/mason/bin"
+file="${1:?buffer path required}"
+[[ "$file" == /* ]] || file="$PWD/$file"
+
+dir="$(cd "$(dirname "$file")" 2>/dev/null && pwd || pwd)"
+while :; do
+  if [[ -f "$dir/biome.json" || -f "$dir/biome.jsonc" ]]; then
+    # Run from the config's directory so biome picks that config as the root.
+    cd "$dir"
+    exec "$mason/biome" format --stdin-file-path="$file"
+  fi
+  [[ "$dir" == "/" ]] && break
+  dir="$(dirname "$dir")"
+done
+
+exec "$mason/prettier" --stdin-filepath "$file"
