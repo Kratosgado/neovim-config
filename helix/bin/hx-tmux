@@ -1,0 +1,234 @@
+#!/bin/sh
+# hx-tmux: run Helix's terminals as tmux panes. Used by tmux.scm; needs Helix to run inside tmux.
+#
+# Every pane gets three pane options so several Helix instances don't touch each other's panes:
+#   @hx_owner  the tmux pane Helix runs in ($TMUX_PANE)
+#   @hx_role   a unique name ("shell-1", "sidekick-claude", ...)
+#   @hx_layout bottom | right
+# Hiding moves a pane into the detached session _hx_stash, where its program keeps running.
+#
+#   hx-tmux toggle ROLE LAYOUT SIZE DIR CMD [ARGS...]   hide if shown, show if hidden, else start
+#   hx-tmux show   ROLE LAYOUT SIZE DIR CMD [ARGS...]   like toggle, but never hides
+#   hx-tmux hide   ROLE
+#   hx-tmux kill   ROLE | kill-prefix PREFIX | kill-all
+#   hx-tmux exists ROLE                                 exit 0 when the pane exists
+#   hx-tmux visible ROLE                                exit 0 when it is beside Helix
+#   hx-tmux send   ROLE TEXT                            paste TEXT (bracketed) without Enter
+#   hx-tmux resize grow|shrink                          resize the bottom (else right) pane
+#   hx-tmux focus  up|down|left|right|editor
+#   hx-tmux popup  DIR CMD [ARGS...]                    blocking popup
+#   hx-tmux lazygit DIR                                 lazygit popup, using lazygit's own config
+
+set -u
+
+# Debug log: every call and anything tmux complains about.
+log="${TMPDIR:-/tmp}/hx-tmux.log"
+printf '%s hx-tmux %s\n' "$(date +%T)" "$*" >> "$log" 2>/dev/null
+exec 2>> "$log"
+
+owner="${HX_TMUX_OWNER:-${TMUX_PANE:-}}"
+stash="_hx_stash"
+
+[ -n "$owner" ] || { echo "hx-tmux: not inside tmux" >&2; exit 2; }
+
+# Pane id for ROLE, or nothing.
+find_pane() {
+  tmux list-panes -a -F '#{pane_id}|#{@hx_owner}|#{@hx_role}' 2>/dev/null |
+    awk -F'|' -v o="$owner" -v r="$1" '$2 == o && $3 == r { print $1; exit }'
+}
+
+# 0 when pane $1 is in the same window as Helix.
+is_visible() {
+  here=$(tmux display-message -p -t "$owner" '#{window_id}')
+  there=$(tmux display-message -p -t "$1" '#{window_id}' 2>/dev/null)
+  [ "$here" = "$there" ]
+}
+
+# Last visible pane of LAYOUT owned by this Helix, or nothing.
+last_peer() {
+  tmux list-panes -t "$owner" -F '#{pane_id}|#{@hx_owner}|#{@hx_layout}' |
+    awk -F'|' -v o="$owner" -v l="$1" '$2 == o && $3 == l { id = $1 } END { if (id) print id }'
+}
+
+# Placement flags for split-window / join-pane, printed one per line (target first).
+# bottom: a strip under the editor, further panes split it side by side.
+# right:  a column beside the editor, further panes stack in it.
+placement() {
+  layout=$1; size=$2
+  peer=$(last_peer "$layout")
+  if [ -n "$peer" ]; then
+    echo "-t"; echo "$peer"
+    if [ "$layout" = right ]; then echo "-v"; else echo "-h"; fi
+  elif [ "$layout" = right ]; then
+    echo "-t"; echo "$owner"; echo "-h"; echo "-f"; echo "-l"; echo "$size"
+  else
+    echo "-t"; echo "$owner"; echo "-v"; echo "-f"; echo "-l"; echo "$size"
+  fi
+}
+
+# Panes must not outlive Helix: one watcher per Helix process kills them when it exits
+# (Helix has no exit hook for plugins to do this).
+ensure_watcher() {
+  hxpid=$PPID
+  key="@hx_watch_$hxpid"
+  [ -n "$(tmux show-option -gqv "$key")" ] && return
+  tmux set-option -g "$key" 1
+  setsid=$(command -v setsid || true)
+  # shellcheck disable=SC2086
+  $setsid sh -c '
+    while kill -0 "$1" 2>/dev/null; do sleep 1; done
+    HX_TMUX_OWNER=$2 "$3" kill-all
+    tmux set-option -gu "$4"
+  ' sh "$hxpid" "$owner" "$0" "$key" >/dev/null 2>&1 </dev/null &
+}
+
+tag() { # PANE ROLE LAYOUT
+  tmux set-option -p -t "$1" @hx_owner "$owner"
+  tmux set-option -p -t "$1" @hx_role "$2"
+  tmux set-option -p -t "$1" @hx_layout "$3"
+}
+
+start() { # ROLE LAYOUT SIZE DIR CMD...
+  role=$1; layout=$2; size=$3; dir=$4; shift 4
+  flags=$(placement "$layout" "$size")
+  OLDIFS=$IFS; IFS='
+'
+  # shellcheck disable=SC2086
+  id=$(tmux split-window -P -F '#{pane_id}' -c "$dir" $flags -- "$@")
+  IFS=$OLDIFS
+  [ -n "$id" ] && tag "$id" "$role" "$layout"
+  ensure_watcher
+}
+
+reveal() { # PANE LAYOUT SIZE
+  OLDIFS=$IFS; IFS='
+'
+  # shellcheck disable=SC2046
+  tmux join-pane -s "$1" $(placement "$2" "$3")
+  IFS=$OLDIFS
+  tmux select-pane -t "$1"
+}
+
+stash_pane() {
+  tmux has-session -t "$stash" 2>/dev/null || tmux new-session -d -s "$stash"
+  tmux break-pane -d -s "$1" -t "$stash:"
+  tmux select-pane -t "$owner"
+}
+
+shell_quote() { printf "'%s'" "$(printf %s "$1" | sed "s/'/'\\\\''/g")"; }
+
+cmd=${1:-}; [ $# -gt 0 ] && shift
+
+case $cmd in
+  toggle | show)
+    role=$1; layout=$2; size=$3; dir=$4; shift 4
+    id=$(find_pane "$role")
+    if [ -z "$id" ]; then
+      start "$role" "$layout" "$size" "$dir" "$@"
+    elif is_visible "$id"; then
+      if [ "$cmd" = toggle ]; then stash_pane "$id"; else tmux select-pane -t "$id"; fi
+    else
+      reveal "$id" "$layout" "$size"
+    fi
+    ;;
+  hide)
+    id=$(find_pane "$1")
+    [ -n "$id" ] && is_visible "$id" && stash_pane "$id"
+    ;;
+  kill)
+    id=$(find_pane "$1")
+    [ -n "$id" ] && tmux kill-pane -t "$id"
+    ;;
+  kill-prefix)
+    tmux list-panes -a -F '#{pane_id}|#{@hx_owner}|#{@hx_role}' |
+      awk -F'|' -v o="$owner" -v p="$1" '$2 == o && index($3, p) == 1 { print $1 }' |
+      while read -r id; do tmux kill-pane -t "$id"; done
+    ;;
+  kill-all)
+    tmux list-panes -a -F '#{pane_id}|#{@hx_owner}' |
+      awk -F'|' -v o="$owner" '$2 == o { print $1 }' |
+      while read -r id; do tmux kill-pane -t "$id"; done
+    # Drop the stash session once nothing of ours is left in it.
+    if [ -z "$(tmux list-panes -s -t "$stash" -F '#{@hx_owner}' 2>/dev/null | tr -d '\n')" ]; then
+      tmux kill-session -t "$stash" 2>/dev/null
+    fi
+    ;;
+  exists)
+    [ -n "$(find_pane "$1")" ]
+    ;;
+  resize)
+    # resize grow|shrink: the bottom strip if there is one, else the right column
+    step=3
+    peer=$(last_peer bottom)
+    if [ -n "$peer" ]; then
+      if [ "$1" = grow ]; then tmux resize-pane -t "$peer" -U $step; else tmux resize-pane -t "$peer" -D $step; fi
+    else
+      peer=$(last_peer right)
+      [ -n "$peer" ] || exit 1
+      if [ "$1" = grow ]; then tmux resize-pane -t "$peer" -L $step; else tmux resize-pane -t "$peer" -R $step; fi
+    fi
+    ;;
+  visible)
+    id=$(find_pane "$1")
+    [ -n "$id" ] && is_visible "$id"
+    ;;
+  send)
+    id=$(find_pane "$1")
+    [ -n "$id" ] || exit 1
+    printf %s "$2" | tmux load-buffer -b hx-paste -
+    tmux paste-buffer -p -d -b hx-paste -t "$id"
+    ;;
+  focus)
+    case $1 in
+      editor) tmux select-pane -t "$owner" ;;
+      up) tmux select-pane -U ;;
+      down) tmux select-pane -D ;;
+      left) tmux select-pane -L ;;
+      right) tmux select-pane -R ;;
+    esac
+    ;;
+  popup)
+    dir=$1; shift
+    args=""
+    for a in "$@"; do args="$args $(shell_quote "$a")"; done
+    tmux display-popup -E -w 90% -h 90% -d "$dir" "exec $args"
+    ;;
+  lazygit)
+    # Popup with lazygit's own config. Only `os.edit*` is overridden (merged on top, no theme or
+    # other settings) so `e` queues the file for Helix instead of calling nvr.
+    dir=$1
+    state="${TMPDIR:-/tmp}/lazygit-hx"
+    mkdir -p "$state"
+    : > "$state/editlist"
+    cat > "$state/edit.sh" <<EOF
+#!/bin/sh
+# Queue the file for Helix, then end the lazygit that launched us so the popup closes.
+if [ -n "\$2" ]; then printf '%s:%s\n' "\$1" "\$2" >> "$state/editlist"; else printf '%s\n' "\$1" >> "$state/editlist"; fi
+pid=\$PPID
+while [ "\${pid:-0}" -gt 1 ]; do
+  set -- \$(ps -o ppid=,comm= -p "\$pid" 2>/dev/null)
+  [ \$# -ge 2 ] || break
+  parent=\$1; shift; name=\$*
+  case "\$name" in *lazygit*) kill "\$pid" 2>/dev/null; break ;; esac
+  pid=\$parent
+done
+EOF
+    cat > "$state/config.yml" <<EOF
+os:
+  editPreset: ''
+  editInTerminal: false
+  edit: 'sh $state/edit.sh {{filename}}'
+  editAtLine: 'sh $state/edit.sh {{filename}} {{line}}'
+  editAtLineAndWait: 'sh $state/edit.sh {{filename}} {{line}}'
+EOF
+    conf="$state/config.yml"
+    for c in "${XDG_CONFIG_HOME:-$HOME/.config}/lazygit/config.yml"; do
+      [ -f "$c" ] && conf="$c,$state/config.yml"
+    done
+    tmux display-popup -E -w 90% -h 90% -d "$dir" "exec lazygit --use-config-file $(shell_quote "$conf")"
+    ;;
+  *)
+    echo "usage: hx-tmux toggle|show|hide|kill|kill-prefix|exists|send|focus|popup|lazygit ..." >&2
+    exit 2
+    ;;
+esac

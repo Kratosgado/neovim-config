@@ -49,10 +49,10 @@ index 9222fef..3e45708 100644
          writer: writer_clone,
      }
 diff --git i/term.scm w/term.scm
-index a5e296f..e03c7b5 100644
+index a5e296f..fc46485 100644
 --- i/term.scm
 +++ w/term.scm
-@@ -250,13 +250,25 @@
+@@ -250,14 +250,27 @@
          (pop-last-component! (Terminal-name term))
          (helix-await-callback (async-try-read-line *pty-process*)
                                (lambda (line)
@@ -80,9 +80,18 @@ index a5e296f..e03c7b5 100644
 +  (enqueue-thread-local-callback (lambda () void)))
 +
  (define (stop-terminal terminal)
++  (untrack-shown! terminal)
    ;; Kill the underlying process
    (kill-pty-process! (Terminal-*pty-process* terminal))
-@@ -293,7 +305,7 @@
+   (set-box! (Terminal-kill-switch terminal) #t)
+@@ -290,10 +303,14 @@
+   (~> (hash) add-handle add-cursor))
+ 
+ (define (show-term term)
++  ;; Only the newest terminal takes input; the others stay on screen, split beside it.
++  (for-each (lambda (t) (unless (eq? t term) (set-box! (Terminal-focused? t) #f))) *shown*)
++  (track-shown! term)
++
    ;; Update the box to now show this
    (set-box! (Terminal-focused? term) #t)
  
@@ -91,7 +100,7 @@ index a5e296f..e03c7b5 100644
  
    ;; Mark the terminal as active, only if it isn't active already.
    ;; We don't want to push this component again if it already is
-@@ -331,6 +343,13 @@
+@@ -331,6 +348,13 @@
  ;; (set-terminal-fraction fract)
  ;; ```
  (provide set-terminal-fraction)
@@ -105,7 +114,7 @@ index a5e296f..e03c7b5 100644
  (define (set-terminal-fraction fract)
    (set! stashed-area #f)
    (set! *terminal-fraction* fract))
-@@ -355,6 +374,89 @@
+@@ -355,6 +379,246 @@
    (term-resize-from-term state (max 1 (- h 2)) (max 1 (- w 2)))
    (area x y w h))
  
@@ -117,6 +126,42 @@ index a5e296f..e03c7b5 100644
 +(define *terminal-layouts* (hash))
 +(define *shell-terminal-layout* 'float)
 +(define *layout-fractions* (hash 'bottom 3/10 'right 4/10))
++
++;; When a plugin (moka.hx) draws its own statusline on the last row, Helix's own statusline
++;; row is left blank; a bottom terminal then covers that blank row instead of sitting under it.
++(define *cover-statusline?* #f)
++
++;;@doc
++;; Make bottom-docked terminals cover Helix's (blanked) statusline row. Use with moka.hx.
++(define (set-terminal-cover-statusline! on?)
++  (set! *cover-statusline?* on?)
++  void)
++
++(provide set-terminal-cover-statusline!)
++
++;; The docked layout of whichever terminal is on screen, preferring the bottom one.
++(define (visible-docked-layout)
++  (define layouts
++    (map terminal-layout
++         (filter (lambda (t) (and (unbox (Terminal-active t)) (not (unbox (Terminal-kill-switch t))))) *shown*)))
++  (cond
++    [(member 'bottom layouts) 'bottom]
++    [(member 'right layouts) 'right]
++    [else #f]))
++
++(provide terminal-grow terminal-shrink)
++
++;;@doc
++;; Make the docked terminal bigger (2% of the screen per step)
++(define (terminal-grow)
++  (define layout (visible-docked-layout))
++  (when layout (nudge-layout! layout 1/50)))
++
++;;@doc
++;; Make the docked terminal smaller (2% of the screen per step)
++(define (terminal-shrink)
++  (define layout (visible-docked-layout))
++  (when layout (nudge-layout! layout -1/50)))
 +
 +(provide set-terminal-layout!
 +         set-shell-terminal-layout!
@@ -140,6 +185,111 @@ index a5e296f..e03c7b5 100644
 +(define (set-terminal-layout-fraction! layout fraction)
 +  (set! *layout-fractions* (hash-insert *layout-fractions* layout fraction))
 +  void)
++
++;; Terminals that have been shown, oldest first. Docked terminals that are still active
++;; share their layout's strip: side by side at the bottom, stacked on the right.
++(define *shown* '())
++
++(define (track-shown! term)
++  (set! *shown* (append (filter (lambda (t) (not (eq? t term))) *shown*) (list term))))
++
++(define (untrack-shown! term)
++  (set! *shown* (filter (lambda (t) (not (eq? t term))) *shown*)))
++
++;; (index . count) of `state` among the active terminals docked the same way.
++(define (dock-peers layout)
++  (filter (lambda (t)
++            (and (unbox (Terminal-active t))
++                 (not (unbox (Terminal-kill-switch t)))
++                 (equal? (terminal-layout t) layout)))
++          *shown*))
++
++(define (dock-slot state layout)
++  (define peers (dock-peers layout))
++  (define idx
++    (let loop ([ts peers] [i 0])
++      (cond
++        [(null? ts) 0]
++        [(eq? (car ts) state) i]
++        [else (loop (cdr ts) (+ i 1))])))
++  (cons idx (max 1 (length peers))))
++
++;; Cut `total` cells into `count` near-equal parts: (start . size) of part `idx`.
++(define (split-span total idx count)
++  (define from (quotient (* total idx) count))
++  (define to (quotient (* total (+ idx 1)) count))
++  (cons from (- to from)))
++
++;; Grow or shrink a docked layout's share of the screen, in steps of 2%.
++(define (nudge-layout! layout delta)
++  (when (hash-contains? *layout-fractions* layout)
++    (set! *layout-fractions*
++          (hash-insert *layout-fractions*
++                       layout
++                       (max 1/10 (min 9/10 (+ (hash-ref *layout-fractions* layout) delta)))))))
++
++;; Only `term` takes keyboard input; the rest stay on screen.
++(define (focus-only! term)
++  (for-each (lambda (t) (set-box! (Terminal-focused? t) (eq? t term))) *shown*))
++
++(define (peer-index peers state)
++  (let loop ([ts peers] [i 0])
++    (cond [(null? ts) 0] [(eq? (car ts) state) i] [else (loop (cdr ts) (+ i 1))])))
++
++;; Alt-h/j/k/l move focus between docked panes and the editor, like Vim window motions.
++;; Bottom panes sit side by side (h/l) under the editor (k), and l after the last one enters
++;; the right dock. Right panes are stacked (k/j) beside the editor (h). Returns #t when the key was handled.
++(define (focus-key! state event)
++  (define layout (terminal-layout state))
++  (define c (key-event-char event))
++  (cond
++    [(not (and c (equal? (key-event-modifier event) key-modifier-alt))) #f]
++    [(not (member c '(#\h #\j #\k #\l))) #f]
++    [(not (or (equal? layout 'bottom) (equal? layout 'right))) #f]
++    [else
++     (let* ([peers (dock-peers layout)]
++            [i (peer-index peers state)]
++            [prev (and (> i 0) (list-ref peers (- i 1)))]
++            [next (and (< (+ i 1) (length peers)) (list-ref peers (+ i 1)))]
++            [target (cond
++                      [(equal? layout 'bottom)
++                       ;; past the last bottom pane, Alt-l continues into the right-hand dock
++                       (cond [(equal? c #\h) prev]
++                             [(equal? c #\l)
++                              (or next (let ([r (dock-peers 'right)]) (and (pair? r) (car r))))]
++                             [else #f])]
++                      [else
++                       (cond [(equal? c #\k) prev] [(equal? c #\j) next] [else #f])])]
++            [to-editor? (if (equal? layout 'bottom) (equal? c #\k) (equal? c #\h))])
++       (cond
++         [target (focus-only! target)]
++         [to-editor? (set-box! (Terminal-focused? state) #f)])
++       #t)]))
++
++(provide terminal-focus-down terminal-focus-right)
++
++;;@doc
++;; Move focus from the editor to the bottom terminal
++(define (terminal-focus-down)
++  (define peers (dock-peers 'bottom))
++  (when (pair? peers) (focus-only! (car peers))))
++
++;;@doc
++;; Move focus from the editor to the right-hand terminal
++(define (terminal-focus-right)
++  (define peers (dock-peers 'right))
++  (when (pair? peers) (focus-only! (car peers))))
++
++;; Alt-Up/Down resize a bottom terminal, Alt-Left/Right a right one. Returns #t when handled.
++(define (resize-key! state event)
++  (define layout (terminal-layout state))
++  (cond
++    [(not (equal? (key-event-modifier event) key-modifier-alt)) #f]
++    [(and (equal? layout 'bottom) (key-event-up? event)) (nudge-layout! layout 1/50) #t]
++    [(and (equal? layout 'bottom) (key-event-down? event)) (nudge-layout! layout -1/50) #t]
++    [(and (equal? layout 'right) (key-event-left? event)) (nudge-layout! layout 1/50) #t]
++    [(and (equal? layout 'right) (key-event-right? event)) (nudge-layout! layout -1/50) #t]
++    [else #f]))
 +
 +(define (terminal-layout state)
 +  (define name (Terminal-name state))
@@ -171,8 +321,15 @@ index a5e296f..e03c7b5 100644
 +  (set-editor-clip-bottom! 0)
 +  (set-editor-clip-right! 0))
 +
++;; Cells a terminal gives up to its frame: (pad-x pad-y borders). Every terminal is boxed.
++(define (frame-of state)
++  (list 1 1 "all"))
++
 +(define (resize-to-area! state a)
-+  (term-resize-from-term state (max 1 (- (area-height a) 2)) (max 1 (- (area-width a) 2)))
++  (define edge (frame-of state))
++  (term-resize-from-term state
++                         (max 1 (- (area-height a) (* 2 (cadr edge))))
++                         (max 1 (- (area-width a) (* 2 (car edge)))))
 +  a)
 +
 +(define (layout-area state rect)
@@ -181,21 +338,30 @@ index a5e296f..e03c7b5 100644
 +    [(equal? layout 'bottom)
 +     (define h (max 6 (round (* (hash-ref *layout-fractions* 'bottom) (area-height rect)))))
 +     (clip-bottom! h)
-+     (resize-to-area! state
-+                      (area (area-x rect)
-+                            (+ (area-y rect) (- (area-height rect) h))
-+                            (- (area-width rect) *clip-right*)
-+                            h))]
++     (let* ([slot (dock-slot state 'bottom)]
++            [span (split-span (- (area-width rect) *clip-right*) (car slot) (cdr slot))]
++            [extra (if *cover-statusline?* 1 0)])
++       (resize-to-area! state
++                        (area (+ (area-x rect) (car span))
++                              (+ (area-y rect) (- (area-height rect) 1 h extra))
++                              (cdr span)
++                              (+ h extra))))]
 +    [(equal? layout 'right)
 +     (define w (max 20 (round (* (hash-ref *layout-fractions* 'right) (area-width rect)))))
 +     (clip-right! w)
-+     (resize-to-area! state (area (+ (area-x rect) (- (area-width rect) w)) (area-y rect) w (area-height rect)))]
++     (let* ([slot (dock-slot state 'right)]
++            [span (split-span (- (area-height rect) 1) (car slot) (cdr slot))])
++       (resize-to-area! state
++                        (area (+ (area-x rect) (- (area-width rect) w))
++                              (+ (area-y rect) (car span))
++                              w
++                              (cdr span))))]
 +    [else (alternative-calculate-area state rect)]))
 +
  ;; We don't need to run this on _every_ frame. Just when
  ;; something has actually changed.
  (define (calculate-block-area state rect)
-@@ -460,10 +562,11 @@
+@@ -460,13 +724,15 @@
  
    (define now (instant/now))
  
@@ -208,9 +374,15 @@ index a5e296f..e03c7b5 100644
 -    (define block-area (alternative-calculate-area state rect))
 +    (define block-area (layout-area state rect))
  
-     (define x-offset (+ 1 (area-x block-area)))
-     (define y-offset (+ 1 (area-y block-area)))
-@@ -474,7 +577,9 @@
+-    (define x-offset (+ 1 (area-x block-area)))
+-    (define y-offset (+ 1 (area-y block-area)))
++    (define edge (frame-of state))
++    (define x-offset (+ (car edge) (area-x block-area)))
++    (define y-offset (+ (cadr edge) (area-y block-area)))
+ 
+     (define style-cursor (Terminal-style-cursor state))
+     ; (define color-cursor-fg (Terminal-color-cursor-fg state))
+@@ -474,7 +740,9 @@
  
      (define color-cursor-fg (or (style->fg (theme->fg *helix.cx*)) Color/White))
      ;; If the background is missing?
@@ -221,7 +393,31 @@ index a5e296f..e03c7b5 100644
  
      (define *vte* (Terminal-*vte* state))
      (define cursor (Terminal-cursor state))
-@@ -657,7 +762,7 @@
+@@ -491,9 +759,10 @@
+     (buffer/clear frame block-area)
+     ;; Render a block
+     ; (block/render frame block-area (make-block (style) (style) "all" "plain"))
+-    (block/render frame
+-                  block-area
+-                  (make-block (theme->bg *helix.cx*) (theme->bg *helix.cx*) "all" "plain"))
++    (when (caddr edge)
++      (block/render frame
++                    block-area
++                    (make-block (theme->bg *helix.cx*) (theme->bg *helix.cx*) (caddr edge) "plain")))
+ 
+     ;; TODO: Don't render while its being dragged around. We should probably
+     ;; rendering something like "<Rendering paused while window is being dragged>"
+@@ -640,6 +909,9 @@
+             (pty-process-send-command *pty-process* pasted)))
+           event-result/consume]
+ 
++       [(resize-key! state event) event-result/consume]
++       [(focus-key! state event) event-result/consume]
++
+        ;; TODO: Add custom key bindings for this
+        [(and char (equal? (event->key-event event) ctrl-l))
+         (pty-process-send-command *pty-process* "clear\n")
+@@ -657,7 +929,7 @@
              (begin
  
                (set-box! (Terminal-active state) #f)
@@ -230,7 +426,7 @@ index a5e296f..e03c7b5 100644
  
                event-result/close)
              (begin
-@@ -863,6 +968,13 @@
+@@ -863,6 +1135,13 @@
      (pop-last-component! (Terminal-name debug-window))
      (set! debug-window #f)))
  
@@ -244,7 +440,7 @@ index a5e296f..e03c7b5 100644
  ;;@doc
  ;; Hides the terminal
  (define (hide-terminal)
-@@ -872,9 +984,19 @@
+@@ -872,9 +1151,19 @@
    (when cursor
      (set-box! (Terminal-focused? term) #f)
      (set-box! (Terminal-active term) #f)
@@ -265,7 +461,25 @@ index a5e296f..e03c7b5 100644
  ;;@doc
  ;; Opens a new terminal
  (define (open-term)
-@@ -1010,7 +1132,7 @@
+@@ -914,11 +1203,12 @@
+ 
+   (define cursor (TerminalRegistry-cursor *terminal-registry*))
+ 
+-  ;; Hide the old one
+-  (when cursor
+-    (define existing-terminal (list-ref (TerminalRegistry-terminals *terminal-registry*) cursor))
+-    (set-box! (Terminal-active existing-terminal) #f)
+-    (enqueue-thread-local-callback (lambda () void)))
++  ;; The old terminal stays on screen: docked layouts split the strip between them.
++  (when (equal? *shell-terminal-layout* 'float)
++    (when cursor
++      (define existing-terminal (list-ref (TerminalRegistry-terminals *terminal-registry*) cursor))
++      (set-box! (Terminal-active existing-terminal) #f)
++      (enqueue-thread-local-callback (lambda () void))))
+ 
+   ;; Append the new terminal to the
+   (set-TerminalRegistry-terminals! *terminal-registry*
+@@ -1010,7 +1300,7 @@
    (if (empty? (TerminalRegistry-terminals *terminal-registry*))
        (begin
          (set-TerminalRegistry-cursor! *terminal-registry* #f)
@@ -274,7 +488,7 @@ index a5e296f..e03c7b5 100644
        (set-TerminalRegistry-cursor! *terminal-registry* 0))
  
    (enqueue-thread-local-callback (lambda () void)))
-@@ -1050,7 +1172,7 @@
+@@ -1050,7 +1340,7 @@
                (set-box! (Terminal-active state) #f)
  
                ;; Reset the clipping back to 0 while its not active
@@ -283,7 +497,7 @@ index a5e296f..e03c7b5 100644
  
                event-result/close)
              (begin
-@@ -1246,33 +1368,27 @@
+@@ -1246,33 +1536,27 @@
  
    (define (loop)
      (if (unbox (Terminal-kill-switch term))
@@ -320,7 +534,7 @@ index a5e296f..e03c7b5 100644
      (set! *command-terminal* #f)))
  
  ;; Like open-shell-command-in-terminal, but runs `program` directly in `cwd`
-@@ -1298,23 +1414,19 @@
+@@ -1298,23 +1582,19 @@
  
    (define (loop)
      (if (unbox (Terminal-kill-switch term))
@@ -346,7 +560,7 @@ index a5e296f..e03c7b5 100644
    (show-term term)
    term)
  
-@@ -1338,22 +1450,18 @@
+@@ -1338,22 +1618,18 @@
  
    (define (loop)
      (if (unbox (Terminal-kill-switch term))

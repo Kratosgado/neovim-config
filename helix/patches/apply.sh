@@ -2,7 +2,8 @@
 # Re-apply local fixes to forge-installed cogs. Run after `forge pkg install` updates them.
 #   steel-pty.patch:
 #     - src/lib.rs: close the pty slave so terminals see EOF and close when their program exits
-#     - term.scm:   remove exited shell terminals, fix the crash on transparent themes,
+#     - term.scm:   split docked terminals that are on screen together (side by side at the
+#                   bottom, stacked on the right), remove exited shell terminals, fix the crash on transparent themes,
 #                   and export what sidekick.scm needs
 set -euo pipefail
 

@@ -1,4 +1,4 @@
-theme = "omarchy"
+theme = "tokyonight"
 
 [editor]
 line-number = "absolute"      # relativenumber = false
@@ -47,6 +47,7 @@ enable = false
 # jk / JK -> <Esc>, using vim.hx's exit so the cursor steps back like Vim
 j = { k = ":vim-exit-insert-mode" }
 J = { K = ":vim-exit-insert-mode" }
+C-space = "completion"
 
 [keys.normal]
 # LazyVim-style buffer and window navigation
@@ -56,13 +57,10 @@ C-s = ":write"
 esc = ["collapse_selection", "keep_primary_selection"]
 
 [keys.normal.space]
-# <leader><space> / <leader>ff: find files in cwd
-space = "file_picker_in_current_directory"
+# <leader><space>: find files, <leader>/: grep (bound in init.scm to the workspace-aware commands)
 # <leader>e / <leader>E: explorer (buffer dir / root)
 e = "file_explorer_in_current_buffer_directory"
 E = "file_explorer"
-# <leader>/ : grep
-"/" = "global_search"
 # <leader>, : buffer picker
 "," = "buffer_picker"
 # <leader>bd: close buffer
@@ -71,7 +69,7 @@ b = { d = ":buffer-close", D = ":buffer-close!", o = ":buffer-close-others" }
 c = { f = ":format", a = "code_action", r = "rename_symbol", d = "diagnostics_picker" }
 # <leader>qq: quit all
 q = { q = ":quit-all" }
-# <leader>gg / <leader>gG: lazygit (bound in init.scm)
+# <leader>gg / <leader>gG: lazygit (bound in init.scm; a tmux popup when inside tmux)
 
 # <leader>a*: sidekick.nvim-style AI CLIs (bound in init.scm so the menu shows their docs)
 

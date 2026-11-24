@@ -1,6 +1,8 @@
 ;; Steel plugins. Packages are installed with forge into ~/.local/share/steel/cogs:
 ;;   forge pkg install --git https://github.com/mattwparas/vim.hx.git
 ;;   forge pkg install --git https://github.com/bojohnson5/lazygit.hx
+;;   forge pkg install --git https://github.com/waddie/ui-utils.hx   (pickers, used by multiroot)
+;;   forge pkg install --git https://github.com/Ra77a3l3-jar/moka.hx.git   (statusline; pulls in glyph)
 ;; then re-apply local fixes: ~/.config/helix/patches/apply.sh
 (require "helix/keymaps.scm")
 
@@ -17,6 +19,21 @@
 (set-terminal-layout-fraction! 'bottom 3/10)
 (set-terminal-layout-fraction! 'right 4/10)
 
+;; moka.hx: statusline on the last screen row (below terminals, like Neovim's global statusline).
+;; Helix's own statusline row is blanked, so bottom terminals cover it.
+(require "moka/moka.scm")
+(moka-configure!
+ #:row-offset 1
+ #:transparent? #t
+ #:sections (list (moka-section (list (moka-segment 'mode) (moka-segment 'file)) #:align 'left #:gap 2)
+                  (moka-section (list (moka-segment 'git-branch)
+                                      (moka-segment 'lsp)
+                                      (moka-segment 'position))
+                                #:align 'right
+                                #:gap 2)))
+(moka-enable!)
+(set-terminal-cover-statusline! #t)
+
 ;; lazygit.hx: lazygit in a floating terminal, reloads buffers on quit.
 ;; Required before the keymap so the space menu picks up the docstrings.
 (require "lazygit/lazygit.scm")
@@ -25,10 +42,33 @@
 ;; Keys are under <space>a in config.toml.
 (require "sidekick.scm")
 
+;; tmux.scm: when Helix runs inside tmux, terminals, lazygit, sidekick and workspace
+;; terminals become tmux panes (bin/hx-tmux). Outside tmux they use steel-pty as above.
+(require "tmux.scm")
+
+;; multiroot.hx: VSCode-style multi-root workspaces (see multiroot/README.md).
+;; Reads .nvim-workspace.json, so the same file works with multiroot.nvim.
+(require "multiroot/multiroot.scm")
+
 (keymap (global)
-        (normal (space (g (g ":lazygit-open") (G ":lazygit-open-here"))
+        (normal (space ;; Same keys as multiroot.nvim (lua/plugins/multiroot.lua). The picker
+                       ;; keys fall back to Helix's own file picker / grep / lazygit
+                       ;; when no workspace is open.
+                       (space ":workspace-files")
+                       (/ ":workspace-grep")
+                       (m (o ":workspace-open")
+                          (r ":workspace-recent")
+                          (c ":workspace-close")
+                          (a ":workspace-add-folder")
+                          (i ":workspace-list")
+                          (t ":workspace-term")
+                          (x ":workspace-task")
+                          (s ":workspace-stack")
+                          (e ":workspace-edit")
+                          (l ":workspace-reload"))
+                       (g (g ":workspace-git") (G ":git-open-here"))
                        ;; <leader>ft: toggle the bottom terminal, <leader>fT: another one
-                       (f (t ":toggle-term") (T ":new-term"))
+                       (f (t ":term-toggle") (T ":term-new") (+ ":term-grow") (- ":term-shrink"))
                        ;; <leader>a*: sidekick.nvim keys. Inside a CLI: Ctrl-Esc hides it,
                        ;; Shift-Tab returns focus to the editor.
                        (a (a ":sidekick-toggle")
@@ -48,8 +88,14 @@
                              (o ":sidekick-prompt-optimize")
                              (d ":sidekick-prompt-document")
                              (R ":sidekick-prompt-refactor"))))
+                ;; Alt-j / Alt-l: focus the bottom / right terminal. Inside a terminal, Alt-h/j/k/l
+                ;; move between panes and back to the editor; Alt-arrows resize.
+                (A-j ":term-focus-down")
+                (A-l ":term-focus-right")
                 ;; Ctrl-/ toggles the terminal, like LazyVim. Inside it, Ctrl-Esc hides it.
-                (C-/ ":toggle-term"))
+                (C-/ ":term-toggle")
+                ;; tmux sends Ctrl-/ as Ctrl-_, which Helix reads as Ctrl-7
+                (C-7 ":term-toggle"))
         (select (space (a (t ":sidekick-send-this")
                           (v ":sidekick-send-selection")
                           (p (e ":sidekick-prompt-explain")

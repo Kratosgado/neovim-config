@@ -157,110 +157,182 @@ args = ["stdio"]
 
 [[language]]
 name = "typescript"
+indent = { tab-width = 2, unit = "  " }
 language-servers = ["vtsls", "angular", "eslint", "biome", "tailwindcss-ls"]
 formatter = { command = "/home/kratosgado/.config/helix/bin/hx-format-js", args = ["%{buffer_name}"] }
 
 [[language]]
 name = "javascript"
+indent = { tab-width = 2, unit = "  " }
 language-servers = ["vtsls", "eslint", "biome", "tailwindcss-ls"]
 formatter = { command = "/home/kratosgado/.config/helix/bin/hx-format-js", args = ["%{buffer_name}"] }
 
 [[language]]
 name = "tsx"
+indent = { tab-width = 2, unit = "  " }
 language-servers = ["vtsls", "eslint", "biome", "tailwindcss-ls"]
 formatter = { command = "/home/kratosgado/.config/helix/bin/hx-format-js", args = ["%{buffer_name}"] }
 
 [[language]]
 name = "jsx"
+indent = { tab-width = 2, unit = "  " }
 language-servers = ["vtsls", "eslint", "biome", "tailwindcss-ls"]
 formatter = { command = "/home/kratosgado/.config/helix/bin/hx-format-js", args = ["%{buffer_name}"] }
 
 [[language]]
 name = "vue"
+indent = { tab-width = 2, unit = "  " }
 language-servers = ["vue-language-server", "vtsls", "eslint", "tailwindcss-ls"]
 formatter = { command = "/home/kratosgado/.local/share/nvim/mason/bin/prettier", args = ["--stdin-filepath", "%{buffer_name}"] }
 
 [[language]]
 name = "svelte"
+indent = { tab-width = 2, unit = "  " }
 language-servers = ["svelteserver", "eslint", "tailwindcss-ls"]
 formatter = { command = "/home/kratosgado/.local/share/nvim/mason/bin/prettier", args = ["--stdin-filepath", "%{buffer_name}"] }
 
 [[language]]
 name = "html"
+indent = { tab-width = 2, unit = "  " }
 language-servers = ["angular", "tailwindcss-ls"]
 formatter = { command = "/home/kratosgado/.local/share/nvim/mason/bin/prettier", args = ["--stdin-filepath", "%{buffer_name}"] }
 
 [[language]]
 name = "css"
+indent = { tab-width = 2, unit = "  " }
 language-servers = ["tailwindcss-ls"]
 formatter = { command = "/home/kratosgado/.local/share/nvim/mason/bin/prettier", args = ["--stdin-filepath", "%{buffer_name}"] }
 
 [[language]]
 name = "scss"
+indent = { tab-width = 2, unit = "  " }
 language-servers = ["tailwindcss-ls"]
 formatter = { command = "/home/kratosgado/.local/share/nvim/mason/bin/prettier", args = ["--stdin-filepath", "%{buffer_name}"] }
 
 [[language]]
 name = "json"
+indent = { tab-width = 2, unit = "  " }
 language-servers = ["vscode-json-language-server", "biome"]
 formatter = { command = "/home/kratosgado/.config/helix/bin/hx-format-js", args = ["%{buffer_name}"] }
 
 [[language]]
 name = "jsonc"
+indent = { tab-width = 2, unit = "  " }
 language-servers = ["vscode-json-language-server", "biome"]
 formatter = { command = "/home/kratosgado/.config/helix/bin/hx-format-js", args = ["%{buffer_name}"] }
 
 [[language]]
 name = "yaml"
+indent = { tab-width = 2, unit = "  " }
 language-servers = ["yaml-language-server"]
 formatter = { command = "/home/kratosgado/.local/share/nvim/mason/bin/prettier", args = ["--stdin-filepath", "%{buffer_name}"] }
 
 [[language]]
 name = "markdown"
+indent = { tab-width = 2, unit = "  " }
 language-servers = ["marksman"]
 formatter = { command = "/home/kratosgado/.local/share/nvim/mason/bin/prettier", args = ["--stdin-filepath", "%{buffer_name}"] }
 
 [[language]]
 name = "toml"
+indent = { tab-width = 2, unit = "  " }
 language-servers = ["taplo"]
 
 [[language]]
 name = "python"
+indent = { tab-width = 2, unit = "  " }
 language-servers = ["pyright"]
 
 [[language]]
 name = "go"
+indent = { tab-width = 2, unit = "\t" }
 language-servers = ["gopls"]
 
 [[language]]
 name = "java"
+indent = { tab-width = 2, unit = "  " }
 language-servers = ["jdtls"]
 
 [[language]]
 name = "kotlin"
+indent = { tab-width = 2, unit = "  " }
 language-servers = ["kotlin-lsp"]
 
 [[language]]
 name = "prisma"
+indent = { tab-width = 2, unit = "  " }
 language-servers = ["prisma-language-server"]
 
 [[language]]
 name = "sql"
+indent = { tab-width = 2, unit = "  " }
 language-servers = ["sqls"]
 
 [[language]]
 name = "lua"
+indent = { tab-width = 2, unit = "  " }
 language-servers = ["lua-language-server"]
 formatter = { command = "/home/kratosgado/.local/share/nvim/mason/bin/stylua", args = ["--stdin-filepath", "%{buffer_name}", "-"] }
 
 [[language]]
 name = "dockerfile"
+indent = { tab-width = 2, unit = "  " }
 language-servers = ["docker-langserver"]
 
 [[language]]
 name = "docker-compose"
+indent = { tab-width = 2, unit = "  " }
 language-servers = ["docker-compose-langserver", "yaml-language-server"]
 
 [[language]]
 name = "cmake"
+indent = { tab-width = 2, unit = "  " }
 language-servers = ["neocmakelsp"]
+
+# Tab size 2 for languages without a server/formatter entry above (Go keeps real tabs, shown 2 wide).
+
+[[language]]
+name = "dart"
+indent = { tab-width = 2, unit = "  " }
+language-servers = ["dart"]
+formatter = { command = "dart", args = ["format", "--output=show", "%{buffer_name}"] }
+
+[[language]]
+name = "rust"
+indent = { tab-width = 2, unit = "  " }
+
+[[language]]
+name = "c"
+indent = { tab-width = 2, unit = "  " }
+
+[[language]]
+name = "cpp"
+indent = { tab-width = 2, unit = "  " }
+
+[[language]]
+name = "c-sharp"
+indent = { tab-width = 2, unit = "  " }
+
+[[language]]
+name = "php"
+indent = { tab-width = 2, unit = "  " }
+
+[[language]]
+name = "bash"
+indent = { tab-width = 2, unit = "  " }
+[[language]]
+name = "zig"
+indent = { tab-width = 2, unit = "  " }
+
+[[language]]
+name = "xml"
+indent = { tab-width = 2, unit = "  " }
+
+[[language]]
+name = "graphql"
+indent = { tab-width = 2, unit = "  " }
+
+
+[[language]]
+name = "nix"
+indent = { tab-width = 2, unit = "  " }

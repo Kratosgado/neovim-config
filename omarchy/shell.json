@@ -16,18 +16,11 @@
       ],
       "centerEnd": [
         {
+          "id": "omarchy.elsewhen",
           "cities": [
             {
               "name": "Accra",
               "zone": "Africa/Accra"
-            },
-            {
-              "name": "Dubai",
-              "zone": "Asia/Dubai"
-            },
-            {
-              "name": "Tokyo",
-              "zone": "Asia/Tokyo"
             },
             {
               "name": "Los Angeles",
@@ -38,14 +31,13 @@
               "zone": "America/New_York"
             },
             {
+              "name": "Toronto",
+              "zone": "America/Toronto",
               "lat": 43.70643,
               "lon": -79.39864,
-              "name": "Toronto",
-              "region": "Ontario, CA",
-              "zone": "America/Toronto"
+              "region": "Ontario, CA"
             }
-          ],
-          "id": "omarchy.elsewhen"
+          ]
         },
         {
           "id": "omarchy.weather"

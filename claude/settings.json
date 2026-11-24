@@ -27,7 +27,7 @@
     ],
     "defaultMode": "auto"
   },
-  "model": "opus[1m]",
+  "model": "sonnet",
   "hooks": {
     "PreToolUse": [
       {
@@ -43,7 +43,7 @@
   },
   "statusLine": {
     "type": "command",
-    "command": "bash /home/esslifie/.claude/statusline-command.sh"
+    "command": "bash /home/kratosgado/.claude/statusline-command.sh"
   },
   "enabledPlugins": {
     "jdtls-lsp@claude-plugins-official": true,

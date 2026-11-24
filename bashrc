@@ -47,7 +47,7 @@ export PATH="$HOME/.cargo/bin:$PATH"
 if [[ -n "$SSH_CONNECTION" ]]; then
   export EDITOR=vim
 else
-  export EDITOR=nvim
+  export EDITOR=hx
 fi
 
 # podman aliases
@@ -78,9 +78,9 @@ alias gradledgs='./gradlew generateJava'
 
 # Config and navigation aliases
 alias bashconfig='nvim ~/.bashrc'
-alias editvim='cd "$HOME/.config/nvim/" && nvim .'
-alias editfoot='cd "$HOME/.config/foot/" && nvim .'
-alias vaults='cd "$HOME/vaults/" && nvim .'
+alias editvim='cd "$HOME/.config/nvim/" && hx .'
+alias editfoot='cd "$HOME/.config/foot/" && hx .'
+alias vaults='cd "$HOME/vaults/" && hx .'
 
 alias update='sudo apt update && sudo apt upgrade'
 alias install='sudo apt install'
@@ -94,8 +94,8 @@ alias la='ls -A'
 alias l='ls -CF'
 alias pn=pnpm
 alias px=pnpx
-alias v=nvim
-alias vi=nvim
+alias v=hx
+alias vi=hx
 alias c=clear
 alias gs='git status'
 alias gt='git-town'
@@ -163,14 +163,9 @@ export DOTNET_ROOT="$HOME/.dotnet"
 export PATH="$PATH:$DOTNET_ROOT:$DOTNET_ROOT/tools"
 export PAGER=cat
 
-# Enable interactive Bash syntax highlighting when ble.sh is installed.
-if [[ -r /usr/share/blesh/ble.sh ]]; then
-  source /usr/share/blesh/ble.sh
-elif [[ -r "$HOME/.local/share/blesh/ble.sh" ]]; then
-  source "$HOME/.local/share/blesh/ble.sh"
-fi
-
-# Atuin shell history (initialize after ble.sh so Atuin can use its hooks).
+# Atuin shell history. ble.sh is intentionally not used: on bash >= 5.3 Atuin's
+# preexec hook goes through PS0, which ble.sh 0.3.x swallows, so history silently
+# stops being recorded. Prompt/syntax come from starship + Omarchy defaults.
 [[ -f "$HOME/.atuin/bin/env" ]] && source "$HOME/.atuin/bin/env"
 if command -v atuin >/dev/null 2>&1; then
   eval "$(atuin init bash)"
@@ -182,3 +177,4 @@ fi
 
 [[ -d "$HOME/.shorebird/bin" ]] && export PATH="$HOME/.shorebird/bin:$PATH"
 
+. "$HOME/.local/share/../bin/env"

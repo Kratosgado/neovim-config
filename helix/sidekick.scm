@@ -1,7 +1,8 @@
 ;; sidekick.scm: sidekick.nvim-style AI CLI sessions inside Helix.
 ;;
 ;; Each CLI runs in a steel-pty terminal docked on the right that keeps running while hidden,
-;; so toggling it brings back the same session. "Send" commands paste a file
+;; so toggling it brings back the same session. Inside tmux (see tmux.scm) each CLI is a
+;; tmux pane on the right instead, hidden panes are parked in a stash session. "Send" commands paste a file
 ;; reference (and optionally the selection) into the CLI without pressing Enter.
 ;;
 ;; Needs the steel-pty patch in patches/steel-pty.patch (docked layouts, show-term,
@@ -16,6 +17,7 @@
 (require (prefix-in helix. "helix/commands.scm"))
 (require (prefix-in helix.static. "helix/static.scm"))
 (require "steel-pty/term.scm")
+(require "tmux.scm")
 
 (require-builtin helix/core/text)
 
@@ -67,12 +69,20 @@
   (unbox (Terminal-active term)))
 
 ;; Name of the session currently on screen, if any.
+(define (tool-role name) (string-append "sidekick-" name))
+
 (define (visible-tool)
-  (let loop ([names (hash-keys->list *sessions*)])
-    (cond
-      [(null? names) #f]
-      [(visible? (session (car names))) (car names)]
-      [else (loop (cdr names))])))
+  (if (tmux-active?)
+      (let loop ([names (map car *tools*)])
+        (cond
+          [(null? names) #f]
+          [(tmux-visible? (tool-role (car names))) (car names)]
+          [else (loop (cdr names))]))
+      (let loop ([names (hash-keys->list *sessions*)])
+        (cond
+          [(null? names) #f]
+          [(visible? (session (car names))) (car names)]
+          [else (loop (cdr names))]))))
 
 (define (hide-session! term)
   (hide-term term))
@@ -80,7 +90,9 @@
 (define (hide-others! name)
   (let ([other (visible-tool)])
     (when (and other (not (equal? other name)))
-      (hide-session! (session other)))))
+      (if (tmux-active?)
+          (tmux-hide! (tool-role other))
+          (hide-session! (session other))))))
 
 (define (start-session! name)
   (define cmd (tool-command name))
@@ -104,7 +116,26 @@
 
 ;; Show (and focus) a tool's session, starting it if needed.
 ;; Calls (on-ready term) once the CLI can take input.
+(define (show-tool-tmux! name on-ready)
+  (define cmd (tool-command name))
+  (cond
+    [(not cmd) (set-status! (string-append "sidekick: unknown tool " name))]
+    [(not (which (car cmd))) (set-status! (string-append "sidekick: " (car cmd) " is not installed"))]
+    [else
+     (hide-others! name)
+     (set! *last-tool* name)
+     (let ([fresh? (not (tmux-exists? (tool-role name)))])
+       (tmux-show! (tool-role name) "right" (helix-find-workspace) (cons (which (car cmd)) (cdr cmd)))
+       (if fresh?
+           (enqueue-thread-local-callback-with-delay *startup-delay-ms* (lambda () (on-ready #f)))
+           (on-ready #f)))]))
+
 (define (show-tool! name on-ready)
+  (if (tmux-active?)
+      (show-tool-tmux! name on-ready)
+      (show-tool-pty! name on-ready)))
+
+(define (show-tool-pty! name on-ready)
   (hide-others! name)
   (set! *last-tool* name)
   (define existing (session name))
@@ -125,9 +156,13 @@
 (define (sidekick-toggle . args)
   (define name (if (null? args) (current-tool) (car args)))
   (define term (session name))
-  (if (and term (visible? term))
-      (hide-session! term)
-      (show-tool! name (lambda (_) void))))
+  (cond
+    [(tmux-active?)
+     (if (tmux-visible? (tool-role name))
+         (tmux-hide! (tool-role name))
+         (show-tool! name (lambda (_) void)))]
+    [(and term (visible? term)) (hide-session! term)]
+    [else (show-tool! name (lambda (_) void))]))
 
 ;; One command per tool so each key gets its own label in the space menu.
 
@@ -161,13 +196,17 @@
 (define (sidekick-close)
   (define name (current-tool))
   (define term (session name))
+  (if (tmux-active?)
+      (if (tmux-exists? (tool-role name))
+          (tmux-kill! (tool-role name))
+          (set-status! "sidekick: no session to close"))
   (if term
       (begin
         (when (visible? term)
           (hide-session! term))
         (stop-session! term)
         (set! *sessions* (hash-remove *sessions* name)))
-      (set-status! "sidekick: no session to close")))
+      (set-status! "sidekick: no session to close"))))
 
 (define (stop-session! term)
   ;; Ctrl-D twice ends most CLIs; the pty loop then removes the terminal.
@@ -178,8 +217,10 @@
 (define (send-text! text)
   (show-tool! (current-tool)
               (lambda (term)
-                (pty-process-send-command (Terminal-*pty-process* term)
-                                          (string-append "\x1b;[200~" text "\x1b;[201~")))))
+                (if (tmux-active?)
+                    (tmux-send! (tool-role (current-tool)) text)
+                    (pty-process-send-command (Terminal-*pty-process* term)
+                                              (string-append "\x1b;[200~" text "\x1b;[201~"))))))
 
 ;; Path of the focused buffer, relative to Helix's working directory.
 (define (current-path)
