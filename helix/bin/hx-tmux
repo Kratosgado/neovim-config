@@ -191,7 +191,7 @@ case $cmd in
     dir=$1; shift
     args=""
     for a in "$@"; do args="$args $(shell_quote "$a")"; done
-    tmux display-popup -E -w 90% -h 90% -d "$dir" "exec $args"
+    tmux display-popup -E -w 90% -h 90% -s "bg=#1a1b26,fg=#c0caf5" -S "bg=#1a1b26,fg=#27a1b9" -d "$dir" "exec $args"
     ;;
   lazygit)
     # Popup with lazygit's own config. Only `os.edit*` is overridden (merged on top, no theme or
@@ -220,12 +220,26 @@ os:
   edit: 'sh $state/edit.sh {{filename}}'
   editAtLine: 'sh $state/edit.sh {{filename}} {{line}}'
   editAtLineAndWait: 'sh $state/edit.sh {{filename}} {{line}}'
+gui:
+  nerdFontsVersion: "3"
+  theme:
+    activeBorderColor: ['#ff9e64', bold]
+    inactiveBorderColor: ['#27a1b9']
+    searchingActiveBorderColor: ['#ff9e64', bold]
+    optionsTextColor: ['#7aa2f7']
+    selectedLineBgColor: ['#283457']
+    cherryPickedCommitFgColor: ['#7aa2f7']
+    cherryPickedCommitBgColor: ['#bb9af7']
+    unstagedChangesColor: ['#db4b4b']
+    defaultFgColor: ['#c0caf5']
 EOF
+    # Later files win: user config, then the theme snacks.nvim generates from Neovim's colorscheme
+    # (that is where the theme lives, not in config.yml), then our edit overrides.
     conf="$state/config.yml"
-    for c in "${XDG_CONFIG_HOME:-$HOME/.config}/lazygit/config.yml"; do
-      [ -f "$c" ] && conf="$c,$state/config.yml"
+    for c in "$HOME/.cache/nvim/lazygit-theme.yml" "${XDG_CONFIG_HOME:-$HOME/.config}/lazygit/config.yml"; do
+      [ -f "$c" ] && conf="$c,$conf"
     done
-    tmux display-popup -E -w 90% -h 90% -d "$dir" "exec lazygit --use-config-file $(shell_quote "$conf")"
+    tmux display-popup -E -w 90% -h 90% -s "bg=#1a1b26,fg=#c0caf5" -S "bg=#1a1b26,fg=#27a1b9" -d "$dir" "exec env COLORTERM=truecolor lazygit --use-config-file $(shell_quote "$conf")"
     ;;
   *)
     echo "usage: hx-tmux toggle|show|hide|kill|kill-prefix|exists|send|focus|popup|lazygit ..." >&2

@@ -294,8 +294,14 @@ language-servers = ["neocmakelsp"]
 [[language]]
 name = "dart"
 indent = { tab-width = 2, unit = "  " }
+auto-format = true
 language-servers = ["dart"]
-formatter = { command = "dart", args = ["format", "--output=show", "%{buffer_name}"] }
+formatter = { command = "dart", args = ["format", "--output=show", "--summary=none", "--stdin-name=%{buffer_name}"] }
+
+[language-server.dart.config]
+lineLength = 100
+completeFunctionCalls = true
+showTodos = true
 
 [[language]]
 name = "rust"

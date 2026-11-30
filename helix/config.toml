@@ -44,9 +44,9 @@ hidden = false
 enable = false
 
 [keys.insert]
-# jk / JK -> <Esc>, using vim.hx's exit so the cursor steps back like Vim
-j = { k = ":vim-exit-insert-mode" }
-J = { K = ":vim-exit-insert-mode" }
+# jk / JK -> <Esc>
+j = { k = "normal_mode" }
+J = { K = "normal_mode" }
 C-space = "completion"
 
 [keys.normal]
@@ -72,6 +72,10 @@ q = { q = ":quit-all" }
 # <leader>gg / <leader>gG: lazygit (bound in init.scm; a tmux popup when inside tmux)
 
 # <leader>a*: sidekick.nvim-style AI CLIs (bound in init.scm so the menu shows their docs)
+
+[keys.normal.space.f]
+r = ":sh tmux send-keys -t :.1 'r' Enter" # Triggers hot reload in adjacent tmux pane
+R = ":sh tmux send-keys -t :.1 'R' Enter" # Triggers hot restart
 
 [keys.select]
 j = { k = "normal_mode" }

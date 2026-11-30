@@ -1,14 +1,11 @@
 ;; Steel plugins. Packages are installed with forge into ~/.local/share/steel/cogs:
-;;   forge pkg install --git https://github.com/mattwparas/vim.hx.git
 ;;   forge pkg install --git https://github.com/bojohnson5/lazygit.hx
+;;   forge pkg install --git https://github.com/ivoronin/fresco.hx.git   (auto-reload)
+;;   forge pkg install --git https://github.com/thomasschafer/scooter.hx.git   (search and replace)
 ;;   forge pkg install --git https://github.com/waddie/ui-utils.hx   (pickers, used by multiroot)
 ;;   forge pkg install --git https://github.com/Ra77a3l3-jar/moka.hx.git   (statusline; pulls in glyph)
 ;; then re-apply local fixes: ~/.config/helix/patches/apply.sh
 (require "helix/keymaps.scm")
-
-;; vim.hx: Vim motions and operators (dd, cw, ciw, V, ...)
-(require "vim-hx/init.scm")
-(set-vim-keybindings!)
 
 ;; steel-pty (pulled in by lazygit.hx): terminals.
 ;; Shells dock at the bottom like LazyVim's terminal; lazygit stays a 90% float.
@@ -46,6 +43,13 @@
 ;; terminals become tmux panes (bin/hx-tmux). Outside tmux they use steel-pty as above.
 (require "tmux.scm")
 
+;; fresco.hx: auto-reload buffers when files change on disk (skips unsaved buffers).
+(require "fresco/fresco.scm")
+(fresco-start!)
+
+;; scooter.hx: project-wide search and replace (:scooter), bound to <space>sr below.
+(require "scooter/scooter.scm")
+
 ;; multiroot.hx: VSCode-style multi-root workspaces (see multiroot/README.md).
 ;; Reads .nvim-workspace.json, so the same file works with multiroot.nvim.
 (require "multiroot/multiroot.scm")
@@ -68,6 +72,7 @@
                           (l ":workspace-reload"))
                        (g (g ":workspace-git") (G ":git-open-here"))
                        ;; <leader>ft: toggle the bottom terminal, <leader>fT: another one
+                       (s (r ":scooter"))
                        (f (t ":term-toggle") (T ":term-new") (+ ":term-grow") (- ":term-shrink"))
                        ;; <leader>a*: sidekick.nvim keys. Inside a CLI: Ctrl-Esc hides it,
                        ;; Shift-Tab returns focus to the editor.
