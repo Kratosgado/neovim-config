@@ -14,5 +14,9 @@
     "scrollbar": false,
     "thinking": "show"
   },
+  "mini": {
+    "tools": "show",
+    "shell_output": "show"
+  },
   "animations": true
 }

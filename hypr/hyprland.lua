@@ -39,3 +39,7 @@ o.window("net.lutris.Lutris", { workspace = "5" })
 -- Controller input is not seat activity, so without this Omarchy's idle
 -- timer fires after 150s even though the game is being played.
 o.window("steam_app_.*", { idle_inhibit = "focus" })
+
+-- Keep Telegram and ZapFast on workspace 4
+o.window("org.telegram.desktop", { workspace = "4" })
+o.window("zapfast", { workspace = "4" })
