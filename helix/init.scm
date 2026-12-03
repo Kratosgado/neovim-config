@@ -5,7 +5,6 @@
 ;;   forge pkg install --git https://github.com/waddie/ui-utils.hx   (pickers, used by multiroot)
 ;;   forge pkg install --git https://github.com/Ra77a3l3-jar/moka.hx.git   (statusline; pulls in glyph)
 ;; then re-apply local fixes: ~/.config/helix/patches/apply.sh
-(require "helix/keymaps.scm")
 
 ;; steel-pty (pulled in by lazygit.hx): terminals.
 ;; Shells dock at the bottom like LazyVim's terminal; lazygit stays a 90% float.
@@ -32,81 +31,28 @@
 (set-terminal-cover-statusline! #t)
 
 ;; lazygit.hx: lazygit in a floating terminal, reloads buffers on quit.
-;; Required before the keymap so the space menu picks up the docstrings.
+;; Keymaps live in helix.scm.
 (require "lazygit/lazygit.scm")
 
 ;; sidekick.scm: AI CLIs (claude, kiro, opencode, gemini) docked on the right.
 ;; Keys are under <space>a in config.toml.
-(require "sidekick.scm")
+(require "plugins/sidekick.scm")
 
 ;; tmux.scm: when Helix runs inside tmux, terminals, lazygit, sidekick and workspace
 ;; terminals become tmux panes (bin/hx-tmux). Outside tmux they use steel-pty as above.
-(require "tmux.scm")
+(require "plugins/tmux.scm")
 
 ;; fresco.hx: auto-reload buffers when files change on disk (skips unsaved buffers).
 (require "fresco/fresco.scm")
 (fresco-start!)
 
-;; scooter.hx: project-wide search and replace (:scooter), bound to <space>sr below.
+;; scooter.hx: project-wide search and replace (:scooter), bound to <space>sr in helix.scm.
 (require "scooter/scooter.scm")
 
-;; multiroot.hx: VSCode-style multi-root workspaces (see multiroot/README.md).
+;; multiroot.hx: VSCode-style multi-root workspaces (see plugins/multiroot/README.md).
 ;; Reads .nvim-workspace.json, so the same file works with multiroot.nvim.
-(require "multiroot/multiroot.scm")
+(require "plugins/multiroot/multiroot.scm")
 
-(keymap (global)
-        (normal (space ;; Same keys as multiroot.nvim (lua/plugins/multiroot.lua). The picker
-                       ;; keys fall back to Helix's own file picker / grep / lazygit
-                       ;; when no workspace is open.
-                       (space ":workspace-files")
-                       (/ ":workspace-grep")
-                       (m (o ":workspace-open")
-                          (r ":workspace-recent")
-                          (c ":workspace-close")
-                          (a ":workspace-add-folder")
-                          (i ":workspace-list")
-                          (t ":workspace-term")
-                          (x ":workspace-task")
-                          (s ":workspace-stack")
-                          (e ":workspace-edit")
-                          (l ":workspace-reload"))
-                       (g (g ":workspace-git") (G ":git-open-here"))
-                       ;; <leader>ft: toggle the bottom terminal, <leader>fT: another one
-                       (s (r ":scooter"))
-                       (f (t ":term-toggle") (T ":term-new") (+ ":term-grow") (- ":term-shrink"))
-                       ;; <leader>a*: sidekick.nvim keys. Inside a CLI: Ctrl-Esc hides it,
-                       ;; Shift-Tab returns focus to the editor.
-                       (a (a ":sidekick-toggle")
-                          (d ":sidekick-close")
-                          (t ":sidekick-send-this")
-                          (f ":sidekick-send-file")
-                          (v ":sidekick-send-selection")
-                          (c ":sidekick-claude")
-                          (k ":sidekick-kiro")
-                          (o ":sidekick-opencode")
-                          (g ":sidekick-gemini")
-                          (b ":sidekick-freebuff")
-                          (p (e ":sidekick-prompt-explain")
-                             (f ":sidekick-prompt-fix")
-                             (r ":sidekick-prompt-review")
-                             (t ":sidekick-prompt-tests")
-                             (o ":sidekick-prompt-optimize")
-                             (d ":sidekick-prompt-document")
-                             (R ":sidekick-prompt-refactor"))))
-                ;; Alt-j / Alt-l: focus the bottom / right terminal. Inside a terminal, Alt-h/j/k/l
-                ;; move between panes and back to the editor; Alt-arrows resize.
-                (A-j ":term-focus-down")
-                (A-l ":term-focus-right")
-                ;; Ctrl-/ toggles the terminal, like LazyVim. Inside it, Ctrl-Esc hides it.
-                (C-/ ":term-toggle")
-                ;; tmux sends Ctrl-/ as Ctrl-_, which Helix reads as Ctrl-7
-                (C-7 ":term-toggle"))
-        (select (space (a (t ":sidekick-send-this")
-                          (v ":sidekick-send-selection")
-                          (p (e ":sidekick-prompt-explain")
-                             (f ":sidekick-prompt-fix")
-                             (r ":sidekick-prompt-review")
-                             (t ":sidekick-prompt-tests")
-                             (o ":sidekick-prompt-optimize")
-                             (d ":sidekick-prompt-document")
-                             (R ":sidekick-prompt-refactor"))))))
+;; mini-files: port of mini.files (columns, preview, edit-to-manipulate). Bound to <space>e / <space>E
+;; in config.toml; press g? inside it for keys. See plugins/mini-files/README.md.
+(require "plugins/mini-files/mini-files.scm")

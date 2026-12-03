@@ -1,0 +1,6 @@
+inherits = "tokyonight"
+
+"ui.virtual.inlay-hint" = { bg = "inlay-hint-bg", fg = "comment" }
+
+[palette]
+inlay-hint-bg = "#20212b"

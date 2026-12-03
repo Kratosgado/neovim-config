@@ -17,7 +17,7 @@
 (require (prefix-in helix. "helix/commands.scm"))
 (require (prefix-in helix.static. "helix/static.scm"))
 (require "steel-pty/term.scm")
-(require "tmux.scm")
+(require "plugins/tmux.scm")
 
 (require-builtin helix/core/text)
 

@@ -1,22 +1,22 @@
 ;; multiroot.hx: VSCode-style multi-root workspaces for Helix (Steel plugin system).
 ;;
 ;; Port of multiroot.nvim. Reads the same `.nvim-workspace.json` file, so one workspace
-;; file can drive both editors. See multiroot/README.md for what is and isn't supported.
+;; file can drive both editors. See plugins/multiroot/README.md for what is and isn't supported.
 ;;
 ;; Needs the Steel fork of Helix with steel-pty (terminals).
 ;; Load it from init.scm:
 ;;
-;;   (require "multiroot/multiroot.scm")
+;;   (require "plugins/multiroot/multiroot.scm")
 
 (require "helix/editor.scm")
 (require "helix/misc.scm")
 (require (prefix-in helix. "helix/commands.scm"))
 (require (prefix-in helix.static. "helix/static.scm"))
 (require "steel-pty/term.scm")
-(require "multiroot/json.scm")
-(require "multiroot/util.scm")
+(require "plugins/multiroot/json.scm")
+(require "plugins/multiroot/util.scm")
 (require (only-in "ui-utils.hx/picker.scm" make-picker show-picker!))
-(require "tmux.scm")
+(require "plugins/tmux.scm")
 
 (#%require-dylib "libsteel_pty" (only-in pty-process-send-command))
 

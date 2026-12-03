@@ -9,7 +9,7 @@ It runs on the Steel plugin system (the Helix fork behind `init.scm`) and uses `
 Already wired in `init.scm`:
 
 ```scheme
-(require "multiroot/multiroot.scm")
+(require "plugins/multiroot/multiroot.scm")
 ```
 
 Pickers come from [ui-utils.hx](https://github.com/waddie/ui-utils.hx). Install it with forge, next to the other plugins:
@@ -18,7 +18,7 @@ Pickers come from [ui-utils.hx](https://github.com/waddie/ui-utils.hx). Install 
 forge pkg install --git https://github.com/waddie/ui-utils.hx
 ```
 
-Inside tmux, terminals, tasks and stacks open as tmux panes (see `../tmux.scm` and `../bin/hx-tmux`) instead of steel-pty terminals. Bottom panes split the strip side by side. Task panes stay open until Enter, and `:workspace-close` kills the workspace's panes. Outside tmux nothing changes.
+Inside tmux, terminals, tasks and stacks open as tmux panes (see `../tmux.scm` and `../../bin/hx-tmux`) instead of steel-pty terminals. Bottom panes split the strip side by side. Task panes stay open until Enter, and `:workspace-close` kills the workspace's panes. Outside tmux nothing changes.
 
 Workspaces are not opened at startup. Helix has no views while `init.scm` loads, and opening files or changing directories there panics it. Run `:workspace-detect` (or `<space>qo`) after Helix starts.
 

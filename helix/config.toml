@@ -1,4 +1,4 @@
-theme = "tokyonight"
+theme = "tokyonight-hints"
 
 [editor]
 line-number = "absolute"      # relativenumber = false
@@ -14,11 +14,6 @@ idle-timeout = 50
 color-modes = true
 end-of-line-diagnostics = "hint"
 default-yank-register = "+"   # clipboard = unnamedplus
-
-[editor.statusline]
-left = ["mode", "spinner", "file-name", "file-modification-indicator"]
-center = []
-right = ["diagnostics", "version-control", "selections", "position", "file-encoding", "file-type"]
 
 [editor.cursor-shape]
 insert = "bar"
@@ -43,6 +38,14 @@ hidden = false
 [editor.soft-wrap]
 enable = false
 
+[editor.auto-pairs]
+'(' = ')'
+'{' = '}'
+'[' = ']'
+'"' = '"'
+'`' = '`'
+'<' = '>'
+
 [keys.insert]
 # jk / JK -> <Esc>
 j = { k = "normal_mode" }
@@ -54,13 +57,14 @@ C-space = "completion"
 H = "goto_previous_buffer"
 L = "goto_next_buffer"
 C-s = ":write"
+K = "hover"
 esc = ["collapse_selection", "keep_primary_selection"]
 
 [keys.normal.space]
 # <leader><space>: find files, <leader>/: grep (bound in init.scm to the workspace-aware commands)
-# <leader>e / <leader>E: explorer (buffer dir / root)
-e = "file_explorer_in_current_buffer_directory"
-E = "file_explorer"
+# <leader>e / <leader>E: mini-files (current file / workspace root), see plugins/mini-files
+e = ":mini-files-open"
+E = ":mini-files-open-root"
 # <leader>, : buffer picker
 "," = "buffer_picker"
 # <leader>bd: close buffer
@@ -76,6 +80,3 @@ q = { q = ":quit-all" }
 [keys.normal.space.f]
 r = ":sh tmux send-keys -t :.1 'r' Enter" # Triggers hot reload in adjacent tmux pane
 R = ":sh tmux send-keys -t :.1 'R' Enter" # Triggers hot restart
-
-[keys.select]
-j = { k = "normal_mode" }
