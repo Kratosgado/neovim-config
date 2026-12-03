@@ -178,3 +178,5 @@ fi
 [[ -d "$HOME/.shorebird/bin" ]] && export PATH="$HOME/.shorebird/bin:$PATH"
 
 . "$HOME/.local/share/../bin/env"
+
+. "$HOME/.config/laravel-cli/env.sh"

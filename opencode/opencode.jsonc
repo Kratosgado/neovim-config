@@ -133,23 +133,32 @@
   // MCP servers
   "mcp": {
     "servers": {
-      "jira": {
-        "type": "remote",
-        "url": "https://mcp.atlassian.com/v1/sse",
-      },
-      "bitshift-coolify": {
-        "type": "remote",
-        "url": "https://coolify.bitshiftdevs.com/mcp",
-        "headers": {
-          "Authorization": "Bearer {file:~/.local/share/opencode/secrets/coolify-token}",
-        },
-      },
       "orbit": {
         "type": "remote",
         "url": "https://bitshift-orbit.vercel.app/api/mcp",
         "headers": {
           "Authorization": "Bearer {file:~/.local/share/opencode/secrets/orbit-token}",
         },
+      },
+      "blender": {
+        "type": "local",
+        "command": [
+          "uv",
+          "--directory",
+          "/home/kratosgado/blender_mcp/mcp",
+          "run",
+          "blender-mcp"
+        ]
+      },
+      "forma": {
+        "type": "local",
+        "command": [
+          "npx",
+          "-y",
+          "-p",
+          "forma-3d",
+          "forma-3d-mcp"
+        ]
       },
     },
   },

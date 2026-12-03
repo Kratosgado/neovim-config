@@ -19,3 +19,4 @@ omarchy/plugins/
 
 # OpenCode machine-local service credentials
 opencode/service.json
+/tmux/plugins

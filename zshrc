@@ -183,3 +183,5 @@ export MCP_AUTH_TOKEN="$(grep -m1 "^MCP_AUTH_TOKEN=" "$HOME/projects/configs/Loc
 export PATH="/home/esslifie/.shorebird/bin:$PATH"
 
 . "$HOME/.local/share/../bin/env"
+
+. "$HOME/.config/laravel-cli/env.sh"
