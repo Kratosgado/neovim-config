@@ -1,0 +1,14 @@
+Installed 5 packages in 38ms
+.Fs                                                                      [100%]
+=================================== FAILURES ===================================
+________________________________ TestK.test_bad ________________________________
+test_a.py:9: in test_bad
+    assert add(1, 2) == 4
+E   assert 3 == 4
+E    +  where 3 = add(1, 2)
+==================================== PASSES ====================================
+=========================== short test summary info ============================
+PASSED test_a.py::test_ok
+SKIPPED [1] test_a.py:13: later
+FAILED test_a.py::TestK::test_bad - assert 3 == 4
+1 failed, 1 passed, 1 skipped in 0.02s
