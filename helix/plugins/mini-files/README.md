@@ -1,12 +1,35 @@
-# mini-files
+# mini-files.hx
 
-A port of [mini.files](https://github.com/nvim-mini/mini.files) to Helix's Steel plugin system, set up like
-`lua/plugins/minifiles.lua` in the Neovim config: focused column 30 wide, other columns 15, preview 80, `jk` closes.
+A port of [mini.files](https://github.com/nvim-mini/mini.files) to the Steel plugin system of
+[Helix](https://github.com/mattwparas/helix): a column file explorer where you edit the listings like text, then
+press `=` to apply the renames, creates, deletes, moves and copies. Defaults match LazyVim's mini.files setup: the
+focused column is 30 wide, other columns 15, and preview 80.
+
+## Install
+
+This needs a Helix build with Steel, such as [mattwparas/helix](https://github.com/mattwparas/helix) on the
+`steel-event-system` branch. Forge also installs the dependencies,
+[glyph.hx](https://github.com/Ra77a3l3-jar/glyph.hx) (icons) and [ui-utils.hx](https://github.com/waddie/ui-utils.hx)
+(line editing). Image previews need ImageMagick (`magick`).
+
+```sh
+forge pkg install --git https://github.com/Kratosgado/mini-files.hx
+```
 
 ```scheme
 ;; init.scm
-(require "plugins/mini-files/mini-files.scm")
+(require "mini-files/mini-files.scm")
 ```
+
+```toml
+# config.toml
+[keys.normal.space]
+e = ":mini-files-open"
+E = ":mini-files-open-root"
+```
+
+Without forge, copy this directory to `~/.config/helix/plugins/mini-files`, install the two dependencies, and use
+`(require "plugins/mini-files/mini-files.scm")`.
 
 | Command | Key | What it does |
 | --- | --- | --- |
@@ -16,13 +39,22 @@ A port of [mini.files](https://github.com/nvim-mini/mini.files) to Helix's Steel
 
 Reopening a directory brings back the last branch that showed it, like `MiniFiles.open(path, true)`.
 
+## Options
+
+All keywords are optional. These are the defaults:
+
+```scheme
+(mini-files-configure! #:width-focus 30 #:width-nofocus 15 #:width-preview 80 #:preview? #t
+                       #:show-hidden? #t #:close-chord "q" #:image-backend 'auto)
+```
+
 ## Keys
 
 Press `g?` in the explorer for this list.
 
 | Action | Keys |
 | --- | --- |
-| Close | `q`, `Esc`, `jk` |
+| Close | `q`, `Esc`, and the `#:close-chord` if it is two keys (`"jk"`) |
 | Go in / go in plus | `l` / `L`, `Enter` (on a file: open it; plus also closes) |
 | Go out / go out plus | `h` / `H` |
 | Bookmarks | `m<char>` sets, `'<char>` jumps, `''` jumps back |
@@ -110,3 +142,7 @@ Steel copies imported variables at import time, so state that changes lives in b
 ## Tests
 
 `tests/run.sh` runs the headless tests for `model.scm` (paths, layout, action computation) with the `steel` CLI.
+
+## License
+
+MIT. Behaviour and defaults follow mini.files by Evgeni Chasnovski (MIT).

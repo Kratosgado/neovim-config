@@ -16,18 +16,18 @@
                   line-delete-word-back
                   line-move-char
                   line-boundary))
-(require "plugins/mini-files/model.scm")
-(require "plugins/mini-files/state.scm")
-(require "plugins/mini-files/ui.scm")
-(require "plugins/mini-files/views.scm")
-(require "plugins/mini-files/sync.scm")
-(require "plugins/mini-files/session.scm")
-(require "plugins/mini-files/navigation.scm")
-(require "plugins/mini-files/editing.scm")
-(require "plugins/mini-files/search.scm")
-(require "plugins/mini-files/image.scm")
-(require "plugins/mini-files/preview.scm")
-(require "plugins/mini-files/render.scm")
+(require "model.scm")
+(require "state.scm")
+(require "ui.scm")
+(require "views.scm")
+(require "sync.scm")
+(require "session.scm")
+(require "navigation.scm")
+(require "editing.scm")
+(require "search.scm")
+(require "image.scm")
+(require "preview.scm")
+(require "render.scm")
 
 (provide key-name
          chord-first

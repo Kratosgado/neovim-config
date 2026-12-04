@@ -57,3 +57,8 @@
                              (o ":sidekick-prompt-optimize")
                              (d ":sidekick-prompt-document")
                              (R ":sidekick-prompt-refactor"))))))
+
+;; spider (plugins/spider): subword w / e / b, same keys as lua/plugins/nvim-spider.lua
+(keymap (global)
+        (normal (W ":spider-w") (e ":spider-e") (b ":spider-b"))
+        (select (W ":spider-w") (e ":spider-e") (b ":spider-b")))

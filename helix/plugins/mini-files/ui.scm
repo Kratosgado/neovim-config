@@ -16,8 +16,8 @@
                   line-delete-word-back
                   line-move-char
                   line-boundary))
-(require "plugins/mini-files/model.scm")
-(require "plugins/mini-files/state.scm")
+(require "model.scm")
+(require "state.scm")
 
 (provide *screen-height*
          max-lines

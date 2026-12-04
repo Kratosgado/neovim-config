@@ -60,3 +60,7 @@
 ;; git-blame: port of git-blame.nvim, blame for the cursor line at the end of the line.
 ;; See plugins/git-blame/README.md.
 (require "plugins/git-blame/git-blame.scm")
+
+;; spider: port of nvim-spider, subword w/e/b. Bound to W / e / b in helix.scm.
+;; See plugins/spider/README.md.
+(require "plugins/spider/spider.scm")

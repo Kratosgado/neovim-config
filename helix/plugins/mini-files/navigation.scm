@@ -16,12 +16,12 @@
                   line-delete-word-back
                   line-move-char
                   line-boundary))
-(require "plugins/mini-files/model.scm")
-(require "plugins/mini-files/state.scm")
-(require "plugins/mini-files/ui.scm")
-(require "plugins/mini-files/views.scm")
-(require "plugins/mini-files/sync.scm")
-(require "plugins/mini-files/session.scm")
+(require "model.scm")
+(require "state.scm")
+(require "ui.scm")
+(require "views.scm")
+(require "sync.scm")
+(require "session.scm")
 
 (provide go-in!
          go-out!

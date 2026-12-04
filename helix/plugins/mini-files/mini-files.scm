@@ -7,16 +7,17 @@
 ;;
 ;; Load it from init.scm:
 ;;
-;;   (require "plugins/mini-files/mini-files.scm")
+;;   (require "mini-files/mini-files.scm")         ; installed with forge
+;;   (require "plugins/mini-files/mini-files.scm") ; copied into ~/.config/helix/plugins
 ;;
 ;; Commands:
 ;;   :mini-files-open [path]   open at path (default: the current file, focused on it)
 ;;   :mini-files-open-root     open at the workspace root (like LazyVim.root())
 ;;   :mini-files-close
 ;;
-;; Options mirror the Neovim spec in lua/plugins/minifiles.lua; change them with
+;; Options (the defaults match LazyVim's mini.files setup); change them with
 ;; (mini-files-configure! #:width-focus 30 #:width-nofocus 15 #:width-preview 80 #:preview? #t
-;;                        #:show-hidden? #t #:close-chord "jk" #:image-backend 'auto)
+;;                        #:show-hidden? #t #:close-chord "q" #:image-backend 'auto)
 
 (require "helix/editor.scm")
 (require "helix/misc.scm")
@@ -33,19 +34,19 @@
                   line-delete-word-back
                   line-move-char
                   line-boundary))
-(require "plugins/mini-files/model.scm")
-(require "plugins/mini-files/state.scm")
-(require "plugins/mini-files/ui.scm")
-(require "plugins/mini-files/views.scm")
-(require "plugins/mini-files/sync.scm")
-(require "plugins/mini-files/session.scm")
-(require "plugins/mini-files/navigation.scm")
-(require "plugins/mini-files/editing.scm")
-(require "plugins/mini-files/search.scm")
-(require "plugins/mini-files/image.scm")
-(require "plugins/mini-files/preview.scm")
-(require "plugins/mini-files/render.scm")
-(require "plugins/mini-files/keys.scm")
+(require "model.scm")
+(require "state.scm")
+(require "ui.scm")
+(require "views.scm")
+(require "sync.scm")
+(require "session.scm")
+(require "navigation.scm")
+(require "editing.scm")
+(require "search.scm")
+(require "image.scm")
+(require "preview.scm")
+(require "render.scm")
+(require "keys.scm")
 
 (provide mini-files-open
          mini-files-open-root

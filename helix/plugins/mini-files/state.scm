@@ -16,7 +16,7 @@
                   line-delete-word-back
                   line-move-char
                   line-boundary))
-(require "plugins/mini-files/model.scm")
+(require "model.scm")
 
 (provide *width-focus*
          *width-nofocus*
