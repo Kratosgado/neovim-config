@@ -56,3 +56,7 @@
 ;; mini-files: port of mini.files (columns, preview, edit-to-manipulate). Bound to <space>e / <space>E
 ;; in config.toml; press g? inside it for keys. See plugins/mini-files/README.md.
 (require "plugins/mini-files/mini-files.scm")
+
+;; git-blame: port of git-blame.nvim, blame for the cursor line at the end of the line.
+;; See plugins/git-blame/README.md.
+(require "plugins/git-blame/git-blame.scm")
