@@ -2,5 +2,13 @@ inherits = "tokyonight"
 
 "ui.virtual.inlay-hint" = { bg = "inlay-hint-bg", fg = "comment" }
 
+# Popup borders take the popup's fg (Helix has no separate border key). Tokyonight border-highlight (#27a1b9).
+"ui.popup" = { bg = "bg-menu", fg = "border-color" }
+"ui.menu" = { bg = "bg-menu", fg = "border-color" }
+"ui.help" = { bg = "bg-menu", fg = "border-color" }
+"ui.popup.info" = { bg = "bg-menu", fg = "border-color" }
+"ui.window" = { fg = "border-color" }
+
 [palette]
+border-color = "#27a1b9"
 inlay-hint-bg = "#20212b"

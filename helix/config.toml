@@ -14,6 +14,7 @@ idle-timeout = 50
 color-modes = true
 end-of-line-diagnostics = "hint"
 default-yank-register = "+"   # clipboard = unnamedplus
+popup-border = "all"          # borders on completion menu, hover and other popups
 
 [editor.cursor-shape]
 insert = "bar"
