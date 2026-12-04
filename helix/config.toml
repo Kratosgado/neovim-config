@@ -74,6 +74,7 @@ b = { d = ":buffer-close", D = ":buffer-close!", o = ":buffer-close-others" }
 c = { f = ":format", a = "code_action", r = "rename_symbol", d = "diagnostics_picker" }
 # <leader>qq: quit all
 q = { q = ":quit-all" }
+# <leader>t*: neotest and coverage keys are in init.scm, so the menu shows their docs
 # <leader>gg / <leader>gG: lazygit (bound in init.scm; a tmux popup when inside tmux)
 
 # <leader>a*: sidekick.nvim-style AI CLIs (bound in init.scm so the menu shows their docs)

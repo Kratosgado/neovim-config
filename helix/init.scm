@@ -15,6 +15,14 @@
 (set-terminal-layout-fraction! 'bottom 3/10)
 (set-terminal-layout-fraction! 'right 4/10)
 
+;; neotest: port of neotest, runs jest/vitest, pytest, go, cargo and dart/flutter tests, with a
+;; summary panel on the left (<space>ts). Keys are under <space>t below. See plugins/neotest/README.md.
+;; coverage: port of nvim-coverage, runs tests with coverage and tints covered / uncovered lines.
+;; Keys are <space>tc* below. See plugins/coverage/README.md.
+;; Required before moka so its statusline can show the file's coverage.
+(require "plugins/neotest/neotest.scm")
+(require "plugins/coverage/coverage.scm")
+
 ;; moka.hx: statusline on the last screen row (below terminals, like Neovim's global statusline).
 ;; Helix's own statusline row is blanked, so bottom terminals cover it.
 (require "moka/moka.scm")
@@ -22,12 +30,15 @@
  #:row-offset 1
  #:transparent? #t
  #:sections (list (moka-section (list (moka-segment 'mode) (moka-segment 'file)) #:align 'left #:gap 2)
-                  (moka-section (list (moka-segment 'git-branch)
+                  (moka-section (list (moka-segment coverage-statusline)
+                                      (moka-segment 'git-branch)
                                       (moka-segment 'lsp)
                                       (moka-segment 'position))
                                 #:align 'right
                                 #:gap 2)))
 (moka-enable!)
+;; Keep the statusline out of the neotest summary panel's way.
+(neotest-configure! #:on-panel-resize moka-set-forest-clip!)
 (set-terminal-cover-statusline! #t)
 
 ;; lazygit.hx: lazygit in a floating terminal, reloads buffers on quit.
@@ -64,3 +75,90 @@
 ;; spider: port of nvim-spider, subword w/e/b. Bound to W / e / b in helix.scm.
 ;; See plugins/spider/README.md.
 (require "plugins/spider/spider.scm")
+
+
+;; Keybindings. They live here, after the plugins are required, so the key menu shows each
+;; command's doc (helix.scm runs before the plugins exist and would show "Undocumented").
+(require "helix/keymaps.scm")
+
+(keymap (global)
+        (normal (space ;; Same keys as multiroot.nvim (lua/plugins/multiroot.lua). The picker
+                       ;; keys fall back to Helix's own file picker / grep / lazygit
+                       ;; when no workspace is open.
+                       (space ":workspace-files")
+                       (/ ":workspace-grep")
+                       (m (o ":workspace-open")
+                          (r ":workspace-recent")
+                          (c ":workspace-close")
+                          (a ":workspace-add-folder")
+                          (i ":workspace-list")
+                          (t ":workspace-term")
+                          (x ":workspace-task")
+                          (s ":workspace-stack")
+                          (e ":workspace-edit")
+                          (l ":workspace-reload"))
+                       (g (g ":workspace-git") (G ":git-open-here"))
+                       ;; <leader>ft: toggle the bottom terminal, <leader>fT: another one
+                       (s (r ":scooter"))
+                       (f (t ":term-toggle") (T ":term-new") (+ ":term-grow") (- ":term-shrink"))
+                       ;; <leader>a*: sidekick.nvim keys. Inside a CLI: Ctrl-Esc hides it,
+                       ;; Shift-Tab returns focus to the editor.
+                       (a (a ":sidekick-toggle")
+                          (d ":sidekick-close")
+                          (t ":sidekick-send-this")
+                          (f ":sidekick-send-file")
+                          (v ":sidekick-send-selection")
+                          (c ":sidekick-claude")
+                          (k ":sidekick-kiro")
+                          (o ":sidekick-opencode")
+                          (g ":sidekick-gemini")
+                          (b ":sidekick-freebuff")
+                          (p (e ":sidekick-prompt-explain")
+                             (f ":sidekick-prompt-fix")
+                             (r ":sidekick-prompt-review")
+                             (t ":sidekick-prompt-tests")
+                             (o ":sidekick-prompt-optimize")
+                             (d ":sidekick-prompt-document")
+                             (R ":sidekick-prompt-refactor"))))
+                ;; Alt-j / Alt-l: focus the bottom / right terminal. Inside a terminal, Alt-h/j/k/l
+                ;; move between panes and back to the editor; Alt-arrows resize.
+                (A-j ":term-focus-down")
+                (A-l ":term-focus-right")
+                ;; Ctrl-/ toggles the terminal, like LazyVim. Inside it, Ctrl-Esc hides it.
+                (C-/ ":term-toggle")
+                ;; tmux sends Ctrl-/ as Ctrl-_, which Helix reads as Ctrl-7
+                (C-7 ":term-toggle"))
+        (select (space (a (t ":sidekick-send-this")
+                          (v ":sidekick-send-selection")
+                          (p (e ":sidekick-prompt-explain")
+                             (f ":sidekick-prompt-fix")
+                             (r ":sidekick-prompt-review")
+                             (t ":sidekick-prompt-tests")
+                             (o ":sidekick-prompt-optimize")
+                             (d ":sidekick-prompt-document")
+                             (R ":sidekick-prompt-refactor"))))))
+
+;; spider (plugins/spider): subword w / e / b, same keys as lua/plugins/nvim-spider.lua
+(keymap (global)
+        (normal (W ":spider-w") (e ":spider-e") (b ":spider-b"))
+        (select (W ":spider-w") (e ":spider-e") (b ":spider-b")))
+
+;; neotest (plugins/neotest) and nvim-coverage (plugins/coverage), LazyVim's <leader>t keys.
+(keymap (global)
+        (normal (space (t (r ":test-nearest")
+                          (t ":test-file")
+                          (T ":test-all")
+                          (l ":test-last")
+                          (s ":test-summary")
+                          (o ":test-output")
+                          (O ":test-output-last")
+                          (S ":test-stop")
+                          (c (r ":coverage-run")
+                             (S ":coverage-stop")
+                             (l ":coverage-load")
+                             (t ":coverage-toggle")
+                             (s ":coverage-summary")
+                             (c ":coverage-clear"))))
+                ;; ]u / [u: next / previous uncovered lines, like ]d / [d for diagnostics
+                ("]" (u ":coverage-next"))
+                ("[" (u ":coverage-prev"))))
