@@ -38,29 +38,37 @@ Without forge, copy this directory to `~/.config/helix/plugins/spider` and use
 
 ## Commands
 
-| Command | Moves to |
+| Command | Selects (normal mode) |
 | --- | --- |
-| `:spider-w` | the start of the next subword |
-| `:spider-e` | the end of the current or next subword |
-| `:spider-b` | the start of the current or previous subword |
-| `:spider-ge` | the end of the previous subword |
+| `:spider-w` | from the cursor to just before the start of the next subword, like Helix's `w` |
+| `:spider-e` | from the cursor to the end of the current or next subword, like Helix's `e` |
+| `:spider-b` | from the cursor back to the start of the current or previous subword, like Helix's `b` |
+| `:spider-ge` | nothing: the cursor moves to the end of the previous subword |
 
-- Counts work (`3w`).
+```
+local myVariableName = FOO_BAR_BAZ
+w w w w:  "local "  "my"  "Variable"  "Name "
+```
+
+- In select mode (`v`) the selection keeps its anchor and extends to the stop instead.
+- Counts work. `3w` selects the third subword, like Helix's `3w`.
 - Every cursor moves. Cursors that land on the same spot are merged.
 - Motions continue on the next or previous line when the current one has no more stops. Blank lines are skipped.
 
 ## Stops
 
-- Subwords: `camelCase` pieces (`my`, `Variable`), all-caps runs (`FOO`), lone capitals (`A` in `A_B_C`) and digit
-  runs. So `snake_case`, `kebab-case` and `SCREAMING_CASE` names stop at each part.
+- Subwords: `camelCase` pieces (`my`, `Variable`), all-caps runs (`FOO`, and `HTTP` in `HTTPRequest`, where
+  nvim-spider stops after the `R`), lone capitals (`A` in `A_B_C`) and digit runs. So `snake_case`, `kebab-case`
+  and `SCREAMING_CASE` names stop at each part.
 - Punctuation is a stop only when it is surrounded by whitespace or the line edge (`==`, `..`, `->` between
   spaces). Punctuation attached to a word (`foo.bar`, `f(x)`, `"str"`) is skipped.
 
 ## Differences from Helix's own motions and from nvim-spider
 
-- In normal mode the cursor moves to the target and the selection collapses to that one character. Helix's `w` would
-  select the word instead. In select mode (`v`) the selection extends to the target.
-- There is no operator-pending mode in Helix. To change a subword, select it first (`v` then `:spider-e`, then `c`).
+- Selections follow Helix's rules: when the cursor is on the last char of a subword, `w` and `e` start on the next
+  char. When `w` reaches the end of a line it first selects the rest of the line, then the first subword of the next
+  non-blank line.
+- There is no operator-pending mode in Helix. To change a subword, select it with `e` and press `c`.
 - nvim-spider's `subwordMovement`, `skipInsignificantPunctuation` and `customPatterns` options aren't ported. The
   defaults are always used.
 

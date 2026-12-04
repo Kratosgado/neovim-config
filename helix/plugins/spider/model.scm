@@ -6,15 +6,22 @@
 ;;
 ;;   digits                  123
 ;;   camelCase pieces        Foo  foo           (an uppercase letter plus the lowercase run after it)
-;;   ALL CAPS runs           FOO                (two or more uppercase letters)
+;;   ALL CAPS runs           FOO  HTTP          (two or more uppercase letters; HTTP in HTTPRequest)
 ;;   lone uppercase pieces   A in A_B_C         (an uppercase run that is a whole alphanumeric run)
 ;;   significant punctuation ==  in `a == b`    (a punctuation run with whitespace or a line edge on both sides)
 ;;
 ;; Everything else (the `.` in `foo.bar`, the `(` in `f(x)`) is not a stop. Backward motions
 ;; use the same tokens, so w/e/b/ge always agree with each other.
+;;
+;; The second half works on a whole document (see `doc`) and decides the selection each
+;; motion makes, the way Helix's own w / e / b do.
 
 (provide line-tokens
-         line-target)
+         line-target
+         doc
+         string->doc
+         doc-move
+         doc-step)
 
 ;;; --- character classes ------------------------------------------------------------------
 
@@ -68,15 +75,17 @@
          (loop j (cons (cons i (- j 1)) acc)))]
       [else (loop (+ i 1) acc)])))
 
-;; %u%u+
+;; %u%u+, except that a run followed by a lowercase letter gives its last capital to the
+;; camelCase word after it: HTTPRequest is HTTP + Request (nvim-spider would end it at R).
 (define (scan-all-caps v n)
   (let loop ([i 0] [acc '()])
     (cond
       [(>= i n) (reverse acc)]
       [(upper? (vector-ref v i))
-       (let ([j (run-end v n i upper?)])
-         (if (>= (- j i) 2)
-             (loop j (cons (cons i (- j 1)) acc))
+       (let* ([j (run-end v n i upper?)]
+              [end (if (and (< j n) (lower? (vector-ref v j))) (- j 1) j)])
+         (if (>= (- end i) 2)
+             (loop j (cons (cons i (- end 1)) acc))
              (loop j acc)))]
       [else (loop (+ i 1) acc)])))
 
@@ -149,3 +158,133 @@
       [(null? xs) best]
       [(< (car xs) cur) (loop (cdr xs) (car xs))]
       [else best])))
+;;; --- documents ---------------------------------------------------------------------------
+;; A document as three procedures, so the same code runs on a Helix rope and on a test string.
+;;   (lines) -> number of lines
+;;   (start n) -> char index where line n starts
+;;   (text n) -> line n without its line ending
+
+(struct doc (lines start text))
+
+;;@doc
+;; A doc over a plain string with \n line endings, for tests.
+(define (string->doc str)
+  (let* ([texts (list->vector (split-lines str))]
+         [starts (list->vector (line-starts (vector->list texts)))])
+    (doc (lambda () (vector-length texts))
+         (lambda (n) (vector-ref starts n))
+         (lambda (n) (vector-ref texts n)))))
+
+(define (split-lines str)
+  (let loop ([chars (string->list str)] [cur '()] [acc '()])
+    (cond
+      [(null? chars) (reverse (cons (list->string (reverse cur)) acc))]
+      [(equal? (car chars) #\newline) (loop (cdr chars) '() (cons (list->string (reverse cur)) acc))]
+      [else (loop (cdr chars) (cons (car chars) cur) acc)])))
+
+(define (line-starts texts)
+  (let loop ([texts texts] [at 0] [acc '()])
+    (if (null? texts)
+        (reverse acc)
+        (loop (cdr texts) (+ at (string-length (car texts)) 1) (cons at acc)))))
+
+;; The line holding char index `idx`: the last line that starts at or before it.
+(define (doc-line-of d idx)
+  (let loop ([lo 0] [hi (- ((doc-lines d)) 1)])
+    (if (>= lo hi)
+        lo
+        (let ([mid (quotient (+ lo hi 1) 2)])
+          (if (<= ((doc-start d) mid) idx) (loop mid hi) (loop lo (- mid 1)))))))
+
+(define (forward? key) (or (equal? key 'w) (equal? key 'e)))
+
+;;@doc
+;; Char index the motion `key` lands on from char index `idx`, or #f at the start or end of
+;; the document. Moves across lines when the current one has no more stops; blank lines are
+;; skipped, like nvim-spider.
+(define (doc-move d key idx)
+  (let* ([lines ((doc-lines d))]
+         [start (doc-start d)]
+         [text (doc-text d)]
+         [line (doc-line-of d idx)])
+    (let loop ([line line] [cur (- idx (start line))])
+      (let ([target (line-target (text line) key cur)])
+        (cond
+          [target (+ (start line) target)]
+          [(forward? key) (and (< (+ line 1) lines) (loop (+ line 1) -1))]
+          [else (and (> line 0) (loop (- line 1) (string-length (text (- line 1)))))])))))
+
+;; Is char index `idx` the start (or end) of a token? #f for line endings and out of range.
+(define (token-edge? d edge idx)
+  (and (>= idx 0)
+       (let* ([line (doc-line-of d idx)]
+              [col (- idx ((doc-start d) line))]
+              [tokens (line-tokens ((doc-text d) line))])
+         (and (member col (if (equal? edge 'start) (car tokens) (cadr tokens))) #t))))
+
+(define (same-line? d a b) (= (doc-line-of d a) (doc-line-of d b)))
+
+;;@doc
+;; (doc-step d key s) -> (cons anchor head) or #f: the selection Helix's own motion would make
+;; from cursor char `s`, with spider's stops. Ranges are Helix's: `head` is exclusive when it
+;; is after `anchor`.
+;;   w   from the cursor to just before the next start      (foo|Bar -> select "Bar" on the next w)
+;;   e   from the cursor to the end of the subword
+;;   b   from the cursor back to the start of the subword
+;;   ge  the cursor moves back to the end of the previous subword (no selection)
+;; When the cursor is on the last char of a subword, w and e start on the next char, and b
+;; leaves the cursor char out, so repeating a motion selects one subword at a time. When the
+;; motion crosses a line, w first selects the rest of the line, then the subword it lands on;
+;; e and b select the subword they land on.
+(define (doc-step d key s)
+  (cond
+    [(equal? key 'w)
+     (let* ([a (if (shift-forward? d s) (+ s 1) s)]
+            [t (doc-move d 'w (- a 1))]
+            [t (and t (if (= t a) (doc-move d 'w a) t))])
+       (cond
+         [(not t) #f]
+         [(same-line? d a t) (cons a t)]
+         ;; the rest of the line first, like Helix's w on the last word of a line
+         [(< a (doc-line-end d a)) (cons a (doc-line-end d a))]
+         [else (cons t (+ (doc-word-end d t) 1))]))]
+    [(equal? key 'e)
+     (let* ([a (if (shift-forward? d s) (+ s 1) s)]
+            [t (doc-move d 'e s)])
+       (cond
+         [(not t) #f]
+         [(same-line? d a t) (cons a (+ t 1))]
+         [else (cons (doc-word-start d t) (+ t 1))]))]
+    [(equal? key 'b)
+     (let* ([a (if (or (token-edge? d 'start s) (token-edge? d 'end (- s 1))) s (+ s 1))]
+            [t (doc-move d 'b s)])
+       (cond
+         [(not t) #f]
+         [(same-line? d s t) (cons a t)]
+         [else (cons (+ (doc-word-end d t) 1) t)]))]
+    [else
+     (let ([t (doc-move d 'ge s)])
+       (and t (cons t (+ t 1))))]))
+
+;; w and e start after the cursor char when it ends a subword, sits just before one, or is the
+;; last char of its line.
+(define (shift-forward? d s)
+  (or (token-edge? d 'end s) (token-edge? d 'start (+ s 1)) (= (+ s 1) (doc-line-end d s))))
+
+;; Char index of the line ending of idx's line (one past its last char).
+(define (doc-line-end d idx)
+  (let ([line (doc-line-of d idx)])
+    (+ ((doc-start d) line) (string-length ((doc-text d) line)))))
+
+;; The end of the token starting at `t`, and the start of the token ending at `t`, staying on
+;; t's line.
+(define (doc-word-end d t)
+  (let ([e (doc-move d 'e (- t 1))])
+    (if (and e (same-line? d e t))
+        e
+        (let ([line (doc-line-of d t)])
+          (max t (- (+ ((doc-start d) line) (string-length ((doc-text d) line))) 1))))))
+
+(define (doc-word-start d t)
+  (let ([b (doc-move d 'b (+ t 1))])
+    (if (and b (same-line? d b t)) b ((doc-start d) (doc-line-of d t)))))
