@@ -1,8 +1,8 @@
 ;; mini-diff: a port of the overlay of mini.diff (nvim-mini/mini.diff) to Helix's Steel plugin system.
 ;;
 ;; Toggles a tint on the lines that differ from git's index: added lines green, changed lines
-;; blue, and the line below removed text red (Helix has no virtual lines, so removed text itself
-;; isn't shown). Unsaved buffers are compared as they are, and untracked files show as all added.
+;; blue, and the line below removed text red. Helix has no virtual lines, so the removed text is
+;; shown in a small box under the line while the cursor is on that hunk. Unsaved buffers are compared as they are, and untracked files show as all added.
 ;; Like coverage, the tint is painted by a transparent component; see README.md.
 ;;
 ;; Load it from init.scm:
@@ -16,6 +16,8 @@
 ;;   (mini-diff-configure! #:add-bg '(31 61 43)
 ;;                         #:change-bg '(31 50 80)
 ;;                         #:delete-bg '(74 36 48)
+;;                         #:delete-fg '(255 160 170)   ; text color of the removed lines box
+;;                         #:peek-removed? #t           ; show removed text under the cursor's hunk
 ;;                         #:delay 150                  ; ms to wait after an edit before diffing
 ;;                         #:gutter-width #f            ; #f: 4 + the line-number width (default gutters)
 ;;                         #:hide-inline-diagnostics? #t)
@@ -34,13 +36,16 @@
          mini-diff-next
          mini-diff-prev
          mini-diff-refresh
-         mini-diff-configure!)
+         mini-diff-configure!
+         mini-diff-compare!)
 
 ;;; --- options ---------------------------------------------------------------------------
 
 (define *add-bg* '(31 61 43))
 (define *change-bg* '(31 50 80))
 (define *delete-bg* '(74 36 48))
+(define *delete-fg* '(255 160 170))
+(define *peek-removed?* #t)
 (define *delay* 150)
 (define *gutter-width* #f)
 (define *hide-inline-diagnostics?* #t)
@@ -50,12 +55,16 @@
 (define (mini-diff-configure! #:add-bg [add *add-bg*]
                               #:change-bg [change *change-bg*]
                               #:delete-bg [delete *delete-bg*]
+                              #:delete-fg [delete-fg *delete-fg*]
+                              #:peek-removed? [peek? *peek-removed?*]
                               #:delay [delay *delay*]
                               #:gutter-width [gutter-width *gutter-width*]
                               #:hide-inline-diagnostics? [hide? *hide-inline-diagnostics?*])
   (set! *add-bg* add)
   (set! *change-bg* change)
   (set! *delete-bg* delete)
+  (set! *delete-fg* delete-fg)
+  (set! *peek-removed?* peek?)
   (set! *delay* delay)
   (set! *gutter-width* gutter-width)
   (set! *hide-inline-diagnostics?* hide?))
@@ -68,6 +77,9 @@
 (define *results* (hash))
 ;; doc key -> generation; a diff that finishes under an older generation is dropped.
 (define *gens* (hash))
+;; doc key -> (hash 'path file 'reverse? bool): compare the buffer with that file instead of the
+;; git index. 'reverse? swaps the colors (the buffer is the old side), see mini-diff-compare!.
+(define *bases* (hash))
 (define *saved-diagnostics* #f)
 
 (define COMPONENT-NAME "mini-diff-overlay")
@@ -103,7 +115,10 @@
                  "diff -U0 \"$base\" \"$buf\"; [ $? -le 1 ]"))
 
 ;; Runs on a worker thread: only reads its arguments. Returns the diff text, or #f.
-(define (diff-job path contents tmp)
+;; Compare with a given file instead of the index. `diff` exits 1 when the files differ.
+(define COMPARE-SCRIPT "diff -U0 \"$1\" \"$2\"; [ $? -le 1 ]")
+
+(define (diff-job path contents tmp base-file)
   (with-handler
    (lambda (_) #f)
    (let ([buf (string-append tmp ".buf")]
@@ -111,7 +126,9 @@
      (let ([port (open-output-file buf #:exists 'truncate)])
        (write-string contents port)
        (close-output-port port))
-     (let ([out (capture "sh" (list "-c" DIFF-SCRIPT "sh" (parent-name path) (file-name path) base buf))])
+     (let ([out (if base-file
+                    (capture "sh" (list "-c" COMPARE-SCRIPT "sh" base-file buf))
+                    (capture "sh" (list "-c" DIFF-SCRIPT "sh" (parent-name path) (file-name path) base buf)))])
        (with-handler (lambda (_) void) (begin (delete-file! buf) (delete-file! base)))
        out))))
 
@@ -121,7 +138,9 @@
 (define (refresh-doc! doc)
   (let* ([key (doc-key doc)]
          [path (editor-document->path doc)]
-         [g (+ 1 (or (hash-try-get *gens* key) 0))])
+         [g (+ 1 (or (hash-try-get *gens* key) 0))]
+         [override (hash-try-get *bases* key)]
+         [base-file (and override (hash-ref override 'path))])
     (set! *gens* (hash-insert *gens* key g))
     (when (string? path)
       (let* ([rope (editor->text doc)]
@@ -130,7 +149,7 @@
              [tmp (string-append (tmp-dir) "/hx-mini-diff-" (number->string key))])
         (spawn-native-thread
          (lambda ()
-           (let ([out (diff-job path contents tmp)])
+           (let ([out (diff-job path contents tmp base-file)])
              (hx.with-context (lambda () (finish! key g out total))))))))))
 
 (define (finish! key g out total)
@@ -203,10 +222,12 @@
 (define (rgb->block c)
   (make-block (style-bg (style) (Color/rgb (car c) (cadr c) (caddr c))) (style) "none" "plain"))
 
-(define (kind-block kind)
+;; In a reversed comparison the buffer is the old side: what it has extra is what the other side
+;; removed (red), and what it lacks is what the other side added (green).
+(define (kind-block kind reverse?)
   (cond
-    [(equal? kind 'add) (rgb->block *add-bg*)]
     [(equal? kind 'change) (rgb->block *change-bg*)]
+    [(equal? kind (if reverse? 'delete 'add)) (rgb->block *add-bg*)]
     [else (rgb->block *delete-bg*)]))
 
 ;; Lines of the primary selection that must keep Helix's own colors: (first . last).
@@ -228,11 +249,42 @@
             [doc (focused-doc)]
             [result (hash-try-get *results* (doc-key doc))])
        (when (and view pos result)
-         (paint! buffer view pos doc (hash-ref result 'lines)))))))
+         (let ([override (hash-try-get *bases* (doc-key doc))])
+           (paint! buffer view pos doc (hash-ref result 'lines) (and override (hash-ref override 'reverse?)))
+           (when (and *peek-removed?* (not (and override (hash-ref override 'reverse?))))
+             (peek-removed! buffer view pos (hash-ref result 'hunks)))))))))
+
+;; The removed text of the hunk under the cursor, in a box under the hunk's last line. Helix cannot
+;; insert rows, so the box covers the rows below it while the cursor stays on the hunk.
+(define MAX-PEEK 12)
+
+(define (peek-removed! buffer view pos hunks)
+  (let* ([cur-line (+ 1 (helix.static.get-current-line-number))]
+         [h (hunk-at-line hunks cur-line)])
+    (when h
+      (let* ([cur-row (position-row pos)]
+             [last-line (+ (hash-ref h 'start) (max 0 (- (hash-ref h 'count) 1)))]
+             [first-row (+ cur-row 1 (- last-line cur-line))]
+             [bottom (+ (area-y view) (area-height view))]
+             [lines (hash-ref h 'removed)]
+             [shown (take lines (min (length lines) MAX-PEEK))]
+             [right (+ (area-x view) (area-width view))]
+             [x (min right (+ (area-x view) (gutter-width (text.rope-len-lines (editor->text (focused-doc))))))]
+             [width (- right x)]
+             [fg-style (style-fg (style-bg (style) (Color/rgb (car *delete-bg*) (cadr *delete-bg*) (caddr *delete-bg*)))
+                                 (Color/rgb (car *delete-fg*) (cadr *delete-fg*) (caddr *delete-fg*)))])
+        (when (> width 2)
+          (let loop ([ls shown] [row first-row])
+            (when (and (pair? ls) (>= row (area-y view)) (< row bottom))
+              (let* ([text (string-append "- " (string-join (split-many (car ls) "\t") "    "))]
+                     [text (if (> (string-length text) width) (substring text 0 width) text)]
+                     [pad (make-string (- width (string-length text)) #\space)])
+                (frame-set-string! buffer x row (string-append text pad) fg-style))
+              (loop (cdr ls) (+ row 1)))))))))
 
 ;; The screen row of the cursor pins down which line is on which row: row r shows line
 ;; cursor-line - (cursor-row - r). That holds while no virtual rows are added, and soft wrap is off.
-(define (paint! buffer view pos doc lines)
+(define (paint! buffer view pos doc lines reverse?)
   (let* ([total (text.rope-len-lines (editor->text doc))]
          [cur-line (helix.static.get-current-line-number)]
          [top (- cur-line (- (position-row pos) (area-y view)))]
@@ -247,7 +299,7 @@
             (when (and (< ln total) (not (and (>= ln (car sel)) (<= ln (cdr sel)))))
               (let ([kind (hash-try-get lines (+ ln 1))])
                 (when kind
-                  (block/render buffer (area x row width 1) (kind-block kind))))))
+                  (block/render buffer (area x row width 1) (kind-block kind reverse?))))))
           (loop (+ row 1)))))))
 
 (define (ensure-overlay!)
@@ -262,6 +314,14 @@
                                            (lambda (_ r) #f)
                                            "required_size"
                                            (lambda (_ size) size))))))
+
+;; Compare the buffer of `doc-id` with the file `base-path` instead of the git index, and turn the
+;; overlay on. `reverse?` says the buffer is the old side (so its extra lines show red). Used by
+;; diffview to highlight the two sides of a commit.
+(define (mini-diff-compare! doc-id base-path reverse?)
+  (set! *bases* (hash-insert *bases* (doc-key doc-id) (hash 'path base-path 'reverse? reverse?)))
+  (unless *visible?* (show!))
+  (refresh-doc! doc-id))
 
 ;;; --- hooks -----------------------------------------------------------------------------
 

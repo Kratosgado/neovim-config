@@ -85,3 +85,7 @@ Staging a file that still has conflict markers asks for confirmation. Staging a 
 | `diffview.scm` | commands and the panel's open and close |
 
 Git always runs on a worker thread and reports back on the main thread, so the editor never blocks.
+
+## Highlighting
+
+Side-by-side diffs (files and history commits) are highlighted with mini-diff's overlay: the left (old) side shows the lines the other side lacks in red, the right side shows added lines green and changed lines blue. In history, `Enter` on a commit compares its version with its parent's.

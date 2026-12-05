@@ -10,6 +10,7 @@
 (require "model.scm")
 (require "state.scm")
 (require "git.scm")
+(require "plugins/mini-diff/mini-diff.scm")
 
 (provide current-dir
          visible-rows
@@ -213,11 +214,21 @@
 
 (define (focus-editor!) (set-box! *focused?* #f))
 
-;; Left and right of a side-by-side view, `right` being the live file or a snapshot.
-(define (show-pair! left right line)
+;; Left and right of a side-by-side view, `right` being the live file or a snapshot. The overlay of
+;; mini-diff highlights both sides against each other: the left one is the old side (extra lines
+;; red), a snapshot on the right is compared with the left (added green, changed blue). A live file
+;; on the right keeps mini-diff's own comparison with the index.
+(define (show-pair! left right line right-snapshot?)
   (focus-editor!)
   (helix.open left)
-  (helix.vsplit right)
+  (let ([left-doc (editor->doc-id (editor-focus))])
+    (helix.vsplit right)
+    (let ([right-doc (editor->doc-id (editor-focus))])
+      (with-handler
+       (lambda (_) void)
+       (begin
+         (mini-diff-compare! left-doc right #t)
+         (when right-snapshot? (mini-diff-compare! right-doc left #f))))))
   (when line
     (helix.goto (number->string line))
     (helix.static.align_view_center)))
@@ -247,12 +258,12 @@
                        (lambda ()
                          (if (equal? letter "D")
                              (begin (focus-editor!) (helix.open index))
-                             (show-pair! index work #f)))))]
+                             (show-pair! index work #f #f)))))]
         [else
          (let ([head (snapshot-path "head" orig)]
                [index (snapshot-path "index" rel)])
            (snapshots! (list (cons head (string-append "HEAD:" orig)) (cons index (string-append ":" rel)))
-                       (lambda () (show-pair! head index #f))))]))))
+                       (lambda () (show-pair! head index #f #t))))]))))
 
 ;;; --- file history ----------------------------------------------------------------------
 
@@ -289,4 +300,4 @@
          [before (snapshot-path (string-append short "^") rel)]
          [after (snapshot-path short rel)])
     (snapshots! (list (cons before (string-append h "^:" rel)) (cons after (string-append h ":" rel)))
-                (lambda () (show-pair! before after #f)))))
+                (lambda () (show-pair! before after #f #t)))))

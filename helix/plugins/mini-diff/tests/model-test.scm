@@ -37,4 +37,13 @@
 (check "prev wraps" (next-hunk-start hunks 40 1 -1) 33)
 (check "none" (next-hunk-start '() 40 1 1) #f)
 
+(check "removed text of a change" (hash-ref (cadr hunks) 'removed) '("a" "b"))
+(check "removed text of a deletion" (hash-ref (cadddr hunks) 'removed) '("a" "b"))
+(check "an add removes nothing" (hash-ref (car hunks) 'removed) '())
+(check "header is not removed text" (hash-ref (car (parse-hunks "--- a\n+++ b\n@@ -1 +1 @@\n--x\n+y\n")) 'removed) '("-x"))
+(check "hunk at a deleted marker line" (hash-ref (hunk-at-line hunks 33) 'kind) 'delete)
+(check "hunk at a changed line" (hash-ref (hunk-at-line hunks 12) 'kind) 'change)
+(check "no hunk on an added line" (hunk-at-line hunks 4) #f)
+(check "no hunk elsewhere" (hunk-at-line hunks 8) #f)
+
 (if (> failures 0) (error "tests failed") (displayln "all passed"))

@@ -18,7 +18,13 @@ It tints the lines that differ from git's index, using the same transparent comp
 
 - Green: added lines.
 - Blue: changed lines.
-- Red: the line below removed text. Helix has no virtual lines, so the removed text is not shown.
+- Red: the line below removed text.
+- Removed text: Helix has no virtual lines, so the old text cannot sit between the rows like in Neovim. Instead,
+  while the cursor is on a deletion or a changed hunk, the old lines are drawn in a red box under the hunk
+  (`- old text`). The box covers the rows below it until the cursor moves away. `#:peek-removed? #f` turns it off.
+
+`(mini-diff-compare! doc-id base-path reverse?)` compares a buffer with a file instead of the index.
+diffview uses it to highlight the two sides of a diff.
 
 ## Behaviour
 
@@ -37,6 +43,8 @@ It tints the lines that differ from git's index, using the same transparent comp
 (mini-diff-configure! #:add-bg '(31 61 43)
                       #:change-bg '(31 50 80)
                       #:delete-bg '(74 36 48)
+                      #:delete-fg '(255 160 170)
+                      #:peek-removed? #t
                       #:delay 150
                       #:gutter-width #f
                       #:hide-inline-diagnostics? #t)
