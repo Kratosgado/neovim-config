@@ -2,10 +2,11 @@
 ;; Steel plugin system.
 ;;
 ;; A file panel docked on the left lists the changed files (conflicts, staged, changes,
-;; untracked) with their git status. Enter opens a side-by-side view of the file against the
-;; index (or HEAD for staged files). Merge conflicts are tinted in the buffer and resolved per
-;; region with ours / theirs / both / none; stage the file once it is clean. Each file's
-;; history lists its commits, and Enter shows a commit's version beside its parent's.
+;; untracked) with their git status. Enter opens the diff of the file against the index (or of
+;; the index against HEAD for staged files), shown by mini-diff's overlay. Merge conflicts are
+;; tinted in the buffer and resolved per region with ours / theirs / both / none; stage the file
+;; once it is clean. Each file's history lists its commits: Enter shows what a commit changed, w
+;; what changed in the working file since it.
 ;;
 ;; The panel draws its own prompts and reads its own keys (ui.scm, keys.scm and render.scm
 ;; follow mini-files), so every key can be changed in keys.scm.

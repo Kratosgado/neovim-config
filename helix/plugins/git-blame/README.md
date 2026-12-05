@@ -53,6 +53,8 @@ The plugin works around how Helix manages them:
   is shown.
 - The blame is removed by its position. A server hint at exactly the same position (the end of the cursor line,
   like rust-analyzer's closing-brace hints) is removed with it until the server's next refresh.
+- Helix needs a view's hints sorted by position and `add-inlay-hint` only appends, so the blame goes through
+  `plugins/inlay.scm`, which keeps it in order with mini-diff's removed rows.
 
 ## Differences from git-blame.nvim
 

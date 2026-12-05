@@ -3,11 +3,13 @@
 A port of [diffview.nvim](https://github.com/sindrets/diffview.nvim) (configured in `lua/plugins/git.lua`) to Helix's Steel plugin system.
 
 - A file panel docked on the left lists changed files in four groups: Conflicts, Staged Changes, Changes and Untracked, with their git status letter and rename source.
-- `Enter` opens a side-by-side view: the index version on the left and the working file on the right for unstaged files, HEAD against the index for staged files.
+- `Enter` opens the diff of a file: the working file against the index for unstaged files, the index version against HEAD for staged files.
 - Merge conflicts are tinted in the buffer (ours green, theirs blue, base amber, markers red) and resolved per region with ours, theirs, both or none.
-- File history lists the commits that touched a file (following renames). `Enter` opens a commit's version beside its parent's.
+- File history lists the commits that touched a file (following renames). `Enter` shows what a commit changed, `w` what changed in the working file since that commit.
 
-Helix has no diff mode and no read-only scratch buffers, so the left side of a side-by-side view is a snapshot file under `$XDG_RUNTIME_DIR/hx-diffview/` (or `/tmp`). Edit the right side, not the snapshot.
+A diff is one view, highlighted by mini-diff's overlay: removed lines are shown again in red between the lines, added lines green, changed lines blue (with their old text above them). Diffview.nvim's two side-by-side windows aren't possible here: Steel can only paint the focused view.
+
+Helix has no read-only scratch buffers, so a commit's or the index's version of a file is a snapshot file under `$XDG_RUNTIME_DIR/hx-diffview/` (or `/tmp`). Editing it changes nothing in the repository.
 
 ## Setup
 
@@ -69,7 +71,7 @@ The panel reads its own keys while focused (`Esc` hands them back to the editor)
 | `?` | key help |
 | `q` | close the panel |
 
-In the history list, `Enter` opens the commit's diff, `y` copies its hash, and `q` or `Esc` goes back to the files.
+In the history list, `Enter` shows what the commit changed (its version against its parent's), `w` compares the working file with the commit's version, `y` copies its hash, and `q` or `Esc` goes back to the files. `<space>go` turns the overlay off afterwards, which also puts every buffer back to comparing with the index.
 
 Staging a file that still has conflict markers asks for confirmation. Staging a clean one marks the conflict resolved.
 
@@ -88,4 +90,4 @@ Git always runs on a worker thread and reports back on the main thread, so the e
 
 ## Highlighting
 
-Side-by-side diffs (files and history commits) are highlighted with mini-diff's overlay: the left (old) side shows the lines the other side lacks in red, the right side shows added lines green and changed lines blue. In history, `Enter` on a commit compares its version with its parent's.
+Diffs (files and history commits) are shown with mini-diff's overlay, through `mini-diff-compare!`: the newer version is opened and compared with the older one. See `plugins/mini-diff/README.md`.

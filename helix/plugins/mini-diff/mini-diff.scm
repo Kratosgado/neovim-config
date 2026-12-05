@@ -1,9 +1,11 @@
 ;; mini-diff: a port of the overlay of mini.diff (nvim-mini/mini.diff) to Helix's Steel plugin system.
 ;;
-;; Toggles a tint on the lines that differ from git's index: added lines green, changed lines
-;; blue, and the line below removed text red. Helix has no virtual lines, so the removed text is
-;; shown in a small box under the line while the cursor is on that hunk. Unsaved buffers are compared as they are, and untracked files show as all added.
-;; Like coverage, the tint is painted by a transparent component; see README.md.
+;; Toggles an overlay of the changes against git's index: added lines green, changed lines blue, and
+;; removed lines shown again, in red, as virtual rows where they were. Unsaved buffers are compared
+;; as they are, and untracked files show as all added.
+;;
+;; The removed rows are inlay hints whose text ends in a newline: Helix lays such a hint out as rows
+;; of its own. The colors are painted by a transparent component, like coverage; see README.md.
 ;;
 ;; Load it from init.scm:
 ;;
@@ -16,8 +18,7 @@
 ;;   (mini-diff-configure! #:add-bg '(31 61 43)
 ;;                         #:change-bg '(31 50 80)
 ;;                         #:delete-bg '(74 36 48)
-;;                         #:delete-fg '(255 160 170)   ; text color of the removed lines box
-;;                         #:peek-removed? #t           ; show removed text under the cursor's hunk
+;;                         #:delete-fg #f               ; text color of removed rows; #f: the theme's text
 ;;                         #:delay 150                  ; ms to wait after an edit before diffing
 ;;                         #:gutter-width #f            ; #f: 4 + the line-number width (default gutters)
 ;;                         #:hide-inline-diagnostics? #t)
@@ -31,6 +32,7 @@
 (require (prefix-in helix.static. "helix/static.scm"))
 (require-builtin helix/core/text as text.)
 (require "plugins/mini-diff/model.scm")
+(require "plugins/inlay.scm")
 
 (provide mini-diff-toggle
          mini-diff-next
@@ -44,8 +46,7 @@
 (define *add-bg* '(31 61 43))
 (define *change-bg* '(31 50 80))
 (define *delete-bg* '(74 36 48))
-(define *delete-fg* '(255 160 170))
-(define *peek-removed?* #t)
+(define *delete-fg* #f)
 (define *delay* 150)
 (define *gutter-width* #f)
 (define *hide-inline-diagnostics?* #t)
@@ -56,7 +57,6 @@
                               #:change-bg [change *change-bg*]
                               #:delete-bg [delete *delete-bg*]
                               #:delete-fg [delete-fg *delete-fg*]
-                              #:peek-removed? [peek? *peek-removed?*]
                               #:delay [delay *delay*]
                               #:gutter-width [gutter-width *gutter-width*]
                               #:hide-inline-diagnostics? [hide? *hide-inline-diagnostics?*])
@@ -64,7 +64,6 @@
   (set! *change-bg* change)
   (set! *delete-bg* delete)
   (set! *delete-fg* delete-fg)
-  (set! *peek-removed?* peek?)
   (set! *delay* delay)
   (set! *gutter-width* gutter-width)
   (set! *hide-inline-diagnostics?* hide?))
@@ -77,9 +76,10 @@
 (define *results* (hash))
 ;; doc key -> generation; a diff that finishes under an older generation is dropped.
 (define *gens* (hash))
-;; doc key -> (hash 'path file 'reverse? bool): compare the buffer with that file instead of the
-;; git index. 'reverse? swaps the colors (the buffer is the old side), see mini-diff-compare!.
+;; doc key -> file: compare the buffer with that file instead of the git index, see mini-diff-compare!.
 (define *bases* (hash))
+;; Bumped on every event after which the rows are put back, see resync-later!.
+(define *sync-gen* 0)
 (define *saved-diagnostics* #f)
 
 (define COMPONENT-NAME "mini-diff-overlay")
@@ -139,14 +139,14 @@
   (let* ([key (doc-key doc)]
          [path (editor-document->path doc)]
          [g (+ 1 (or (hash-try-get *gens* key) 0))]
-         [override (hash-try-get *bases* key)]
-         [base-file (and override (hash-ref override 'path))])
+         [base-file (hash-try-get *bases* key)])
     (set! *gens* (hash-insert *gens* key g))
     (when (string? path)
       (let* ([rope (editor->text doc)]
              [contents (text.rope->string rope)]
              [total (max 1 (text.rope-len-lines rope))]
-             [tmp (string-append (tmp-dir) "/hx-mini-diff-" (number->string key))])
+             ;; one name per diff: several can run at once for a buffer
+             [tmp (string-append (tmp-dir) "/hx-mini-diff-" (number->string key) "-" (number->string g))])
         (spawn-native-thread
          (lambda ()
            (let ([out (diff-job path contents tmp base-file)])
@@ -155,7 +155,12 @@
 (define (finish! key g out total)
   (when (equal? g (hash-try-get *gens* key))
     (let ([hunks (if out (parse-hunks out) '())])
-      (set! *results* (hash-insert *results* key (hash 'hunks hunks 'lines (hunks->lines hunks total) 'total total)))
+      (set! *results* (hash-insert *results* key (hash 'hunks hunks
+                                                       'lines (hunks->lines hunks)
+                                                       'blocks (removed-blocks hunks total)
+                                                       'total total)))
+      (when (and *visible?* (equal? key (doc-key (focused-doc))))
+        (place! (focused-doc)))
       (when *visible?* (helix.redraw)))))
 
 ;; Diff the focused document once edits stop for *delay* ms.
@@ -177,20 +182,34 @@
 (define (set-options! pairs)
   (when (pair? pairs)
     (let ([k (car (car pairs))] [v (cdr (car pairs))])
-      (when (not (equal? (to-string (get-config-option-value k)) v))
+      (when (not (equal? (option-text (get-config-option-value k)) v))
         (with-handler (lambda (_) void) (helix.set-option k v)))
       (when (pair? (cdr pairs))
         (enqueue-thread-local-callback-with-delay 30 (lambda () (set-options! (cdr pairs))))))))
 
-(define DIAGNOSTIC-OPTIONS '("inline-diagnostics.cursor-line" "inline-diagnostics.other-lines"))
+;; Options turned off while the overlay is on, with their "off" value. LSP inlay hints go too: an LSP
+;; reply replaces every hint in the view, which would drop the removed rows.
+(define (overlay-options)
+  (append (list (cons "lsp.display-inlay-hints" "false"))
+          (if *hide-inline-diagnostics?*
+              (list (cons "inline-diagnostics.cursor-line" "disable") (cons "inline-diagnostics.other-lines" "disable"))
+              '())))
+
+(define (option-text v)
+  (cond
+    [(equal? v #t) "true"]
+    [(equal? v #f) "false"]
+    [else (to-string v)]))
 
 (define (hide-inline-diagnostics!)
-  (when (and *hide-inline-diagnostics?* (not *saved-diagnostics*))
+  (unless *saved-diagnostics*
     (let ([current (with-handler (lambda (_) #f)
-                                 (map (lambda (k) (cons k (to-string (get-config-option-value k)))) DIAGNOSTIC-OPTIONS))])
-      (when (and current (pair? (filter (lambda (p) (not (equal? (cdr p) "disable"))) current)))
-        (set! *saved-diagnostics* current)
-        (set-options! (map (lambda (k) (cons k "disable")) DIAGNOSTIC-OPTIONS))))))
+                                 (map (lambda (p) (cons (car p) (option-text (get-config-option-value (car p))))) (overlay-options)))])
+      (when current
+        (let ([changed (filter (lambda (p) (not (equal? (cdr p) (cdr (assoc (car p) (overlay-options)))))) current)])
+          (when (pair? changed)
+            (set! *saved-diagnostics* changed)
+            (set-options! (filter (lambda (p) (assoc (car p) changed)) (overlay-options)))))))))
 
 (define (restore-inline-diagnostics!)
   (when *saved-diagnostics*
@@ -198,37 +217,126 @@
     (set! *saved-diagnostics* #f)))
 
 (define (show!)
-  (set! *visible?* #t)
-  (hide-inline-diagnostics!)
-  (ensure-overlay!)
-  (refresh-doc! (focused-doc))
-  (helix.redraw))
+  (let ([was? *visible?*])
+    (set! *visible?* #t)
+    (hide-inline-diagnostics!)
+    (ensure-overlay!)
+    (refresh-doc! (focused-doc))
+    (unless was? (tick!))
+    ;; turning LSP inlay hints off drops every hint once the config change lands
+    (inlay-forget-live!)
+    (resync-later!)
+    (helix.redraw)))
 
 (define (hide!)
   (set! *visible?* #f)
-  (restore-inline-diagnostics!)
+  (set! *bases* (hash))
+  (inlay-clear-owner! 'mini-diff)
+  ;; Helix asks a language server for inlay hints only while the view has none, and only drops all
+  ;; hints when the option is set to false. So set it to false again (removing every hint set),
+  ;; restore the options, and with a server attached let it reply before plugins add hints again.
+  (with-handler (lambda (_) void) (helix.set-option "lsp.display-inlay-hints" "false"))
+  (inlay-forget-live!)
+  (if (null? (get-active-lsp-clients))
+      (enqueue-thread-local-callback-with-delay 400 (lambda () (inlay-reassert! (focused-doc)) (helix.redraw)))
+      (inlay-wait-for-lsp! (focused-doc)))
+  (enqueue-thread-local-callback-with-delay 30 restore-inline-diagnostics!)
   (helix.redraw))
+
+;;; --- removed rows ----------------------------------------------------------------------
+
+(define (strip-cr s)
+  (let ([n (string-length s)])
+    (if (and (> n 0) (equal? (string-ref s (- n 1)) #\return)) (substring s 0 (- n 1)) s)))
+
+;; Character index of the end of `line` (before its line break).
+(define (line-end rope line)
+  (if (>= (+ line 1) (text.rope-len-lines rope))
+      (text.rope-len-chars rope)
+      (let ([end (- (text.rope-line->char rope (+ line 1)) 1)])
+        (if (and (> end 0) (equal? (text.rope-char-ref rope (- end 1)) #\return)) (- end 1) end))))
+
+;; Hand the latest diff's rows to inlay.scm, which keeps every plugin's hints in order.
+;;
+;; The rows that go above a line are a hint at the end of the line before it, its text starting
+;; with a newline: Helix then lays them out like the wrapped rows of that line, which its scrolling
+;; and gutters handle. (A hint at the start of the line, ending in a newline, draws the same but
+;; Helix can't scroll up past it.) Helix draws nothing above the first line, so rows that belong
+;; there go under it.
+(define (place! doc)
+  (let* ([result (hash-try-get *results* (doc-key doc))]
+         [blocks (if (and *visible?* result) (hash-ref result 'blocks) (hash))]
+         [rope (editor->text doc)]
+         [last (max 0 (- (text.rope-len-lines rope) 1))])
+    (inlay-set! 'mini-diff
+                doc
+                (map (lambda (line)
+                       (cons (line-end rope (max 0 (- (min line last) 1)))
+                             (string-append "\n" (string-join (map strip-cr (hash-ref blocks line)) "\n"))))
+                     (hash-keys->list blocks)))))
+
+;; The rows in the focused view now, as 0-based line -> number of rows above it. The hints move
+;; with edits, so this stays right between an edit and the next diff. Rows of a hint starting with a
+;; newline are under its line, so above the next one.
+(define (placed-rows doc)
+  (let ([rope (editor->text doc)])
+    (foldl (lambda (e acc)
+             (let ([line (+ (text.rope-char->line rope (min (car e) (text.rope-len-chars rope)))
+                            (if (starts-with? (cdr e) "\n") 1 0))]
+                   [n (length (filter (lambda (c) (equal? c #\newline)) (string->list (cdr e))))])
+               (hash-insert acc line (+ n (or (hash-try-get acc line) 0)))))
+           (hash)
+           (inlay-entries 'mini-diff doc))))
+
+;; An LSP inlay-hint reply replaces the whole hint set, ours included, some time after a key press
+;; or a scroll. Put the rows back a few times after each event, and every 2 s while the overlay is on.
+(define (resync-later!)
+  (set! *sync-gen* (+ *sync-gen* 1))
+  (let ([g *sync-gen*])
+    (for-each (lambda (ms)
+                (enqueue-thread-local-callback-with-delay ms (lambda () (when (= g *sync-gen*) (resync!)))))
+              '(300 1000 2500))))
+
+(define (resync!)
+  (when *visible?*
+    (inlay-reassert! (focused-doc))
+    (helix.redraw)))
+
+(define (tick!)
+  (when *visible?*
+    (resync!)
+    (enqueue-thread-local-callback-with-delay 2000 tick!)))
 
 ;;; --- drawing ---------------------------------------------------------------------------
 
 ;; The tint is painted with a borderless block: `block/render` patches the style of every cell in
 ;; its area and leaves the cell's text alone, so syntax colors and inlay hints stay as they are.
 
-(define (normal-mode?) (equal? (editor-mode) (string->editor-mode "normal")))
-
 (define (gutter-width total-lines)
-  (or *gutter-width* (+ 4 (max 3 (string-length (number->string total-lines))))))
+  (or *gutter-width* (+ 4 (line-number-width total-lines))))
 
-(define (rgb->block c)
-  (make-block (style-bg (style) (Color/rgb (car c) (cadr c) (caddr c))) (style) "none" "plain"))
+(define (line-number-width total-lines) (max 3 (string-length (number->string total-lines))))
 
-;; In a reversed comparison the buffer is the old side: what it has extra is what the other side
-;; removed (red), and what it lacks is what the other side added (green).
-(define (kind-block kind reverse?)
-  (cond
-    [(equal? kind 'change) (rgb->block *change-bg*)]
-    [(equal? kind (if reverse? 'delete 'add)) (rgb->block *add-bg*)]
-    [else (rgb->block *delete-bg*)]))
+(define (rgb c) (Color/rgb (car c) (cadr c) (caddr c)))
+
+(define (rgb->block c) (make-block (style-bg (style) (rgb c)) (style) "none" "plain"))
+
+(define (kind-block kind)
+  (if (equal? kind 'change) (rgb->block *change-bg*) (rgb->block *add-bg*)))
+
+;; Removed rows: red background, and the text in the theme's text color instead of the inlay-hint
+;; color Helix gives them.
+(define (removed-block)
+  (let* ([text-fg (with-handler (lambda (_) #f) (style->fg (theme-scope-ref "ui.text")))]
+         [fg (if *delete-fg* (rgb *delete-fg*) text-fg)]
+         [st (style-bg (style) (rgb *delete-bg*))])
+    (make-block (if fg (style-fg st fg) st) (style) "none" "plain")))
+
+(define (theme-fg scope)
+  (with-handler (lambda (_) #f) (style->fg (theme-scope-ref scope))))
+
+(define (fg-style scope)
+  (let ([c (theme-fg scope)]) (if c (style-fg (style) c) (style))))
 
 ;; Lines of the primary selection that must keep Helix's own colors: (first . last).
 (define (selection-lines cur-line)
@@ -242,65 +350,58 @@
 (define (render _state _rect buffer)
   (with-handler
    (lambda (_) void)
-   (when (and *visible?* (normal-mode?))
+   (when *visible?*
      (let* ([view (editor-focused-buffer-area)]
             [cur (current-cursor)]
             [pos (and cur (car cur))]
             [doc (focused-doc)]
             [result (hash-try-get *results* (doc-key doc))])
        (when (and view pos result)
-         (let ([override (hash-try-get *bases* (doc-key doc))])
-           (paint! buffer view pos doc (hash-ref result 'lines) (and override (hash-ref override 'reverse?)))
-           (when (and *peek-removed?* (not (and override (hash-ref override 'reverse?))))
-             (peek-removed! buffer view pos (hash-ref result 'hunks)))))))))
+         (paint! buffer view pos doc (hash-ref result 'lines) (placed-rows doc)))))))
 
-;; The removed text of the hunk under the cursor, in a box under the hunk's last line. Helix cannot
-;; insert rows, so the box covers the rows below it while the cursor stays on the hunk.
-(define MAX-PEEK 12)
+;; Rows are laid out from the cursor's screen row (see layout-rows in model.scm), counting the
+;; removed rows above lines. That holds while no other rows are added, and soft wrap is off.
+;;
+;; The cursor on the line break of a line with removed rows under it is drawn after them, on the
+;; last removed row, so the line's own row is that many rows up.
+(define (cursor-content-row doc pos cur-line blocks)
+  (let* ([rope (editor->text doc)]
+         [n (or (hash-try-get blocks (+ cur-line 1)) 0)]
+         [at (with-handler (lambda (_) #f) (cursor-position))])
+    (if (and (> n 0) at (>= at (line-end rope cur-line)) (< cur-line (- (text.rope-len-lines rope) 1)))
+        (- (position-row pos) n)
+        (position-row pos))))
 
-(define (peek-removed! buffer view pos hunks)
-  (let* ([cur-line (+ 1 (helix.static.get-current-line-number))]
-         [h (hunk-at-line hunks cur-line)])
-    (when h
-      (let* ([cur-row (position-row pos)]
-             [last-line (+ (hash-ref h 'start) (max 0 (- (hash-ref h 'count) 1)))]
-             [first-row (+ cur-row 1 (- last-line cur-line))]
-             [bottom (+ (area-y view) (area-height view))]
-             [lines (hash-ref h 'removed)]
-             [shown (take lines (min (length lines) MAX-PEEK))]
-             [right (+ (area-x view) (area-width view))]
-             [x (min right (+ (area-x view) (gutter-width (text.rope-len-lines (editor->text (focused-doc))))))]
-             [width (- right x)]
-             [fg-style (style-fg (style-bg (style) (Color/rgb (car *delete-bg*) (cadr *delete-bg*) (caddr *delete-bg*)))
-                                 (Color/rgb (car *delete-fg*) (cadr *delete-fg*) (caddr *delete-fg*)))])
-        (when (> width 2)
-          (let loop ([ls shown] [row first-row])
-            (when (and (pair? ls) (>= row (area-y view)) (< row bottom))
-              (let* ([text (string-append "- " (string-join (split-many (car ls) "\t") "    "))]
-                     [text (if (> (string-length text) width) (substring text 0 width) text)]
-                     [pad (make-string (- width (string-length text)) #\space)])
-                (frame-set-string! buffer x row (string-append text pad) fg-style))
-              (loop (cdr ls) (+ row 1)))))))))
-
-;; The screen row of the cursor pins down which line is on which row: row r shows line
-;; cursor-line - (cursor-row - r). That holds while no virtual rows are added, and soft wrap is off.
-(define (paint! buffer view pos doc lines reverse?)
+(define (paint! buffer view pos doc lines blocks)
   (let* ([total (text.rope-len-lines (editor->text doc))]
          [cur-line (helix.static.get-current-line-number)]
-         [top (- cur-line (- (position-row pos) (area-y view)))]
          [sel (selection-lines cur-line)]
-         [right (+ (area-x view) (area-width view))]
-         [x (min right (+ (area-x view) (gutter-width total)))]
-         [width (- right x)])
-    (when (and (>= top 0) (> width 0))
-      (let loop ([row (area-y view)])
-        (when (< row (+ (area-y view) (area-height view)))
-          (let ([ln (+ top (- row (area-y view)))])
-            (when (and (< ln total) (not (and (>= ln (car sel)) (<= ln (cdr sel)))))
-              (let ([kind (hash-try-get lines (+ ln 1))])
-                (when kind
-                  (block/render buffer (area x row width 1) (kind-block kind reverse?))))))
-          (loop (+ row 1)))))))
+         [top (area-y view)]
+         [bottom (+ top (area-height view))]
+         [gx (area-x view)]
+         [gw (gutter-width total)]
+         [right (+ gx (area-width view))]
+         [x (min right (+ gx gw))]
+         [width (- right x)]
+         [removed (removed-block)]
+         [blank-gutter (make-string gw #\space)])
+    (when (> width 0)
+      (for-each
+       (lambda (entry)
+         (let ([ln (car entry)] [row (cadr entry)] [n (caddr entry)])
+           ;; removed rows above the line
+           (let loop ([r (- row n)])
+             (when (< r row)
+               (when (and (>= r top) (< r bottom))
+                 (frame-set-string! buffer gx r blank-gutter (style))
+                 (frame-set-string! buffer (+ gx gw -1) r "▍" (fg-style "diff.minus"))
+                 (block/render buffer (area x r width 1) removed))
+               (loop (+ r 1))))
+           (when (and (>= row top) (< row bottom))
+             (let ([kind (hash-try-get lines (+ ln 1))])
+               (when (and kind (not (and (>= ln (car sel)) (<= ln (cdr sel)))))
+                 (block/render buffer (area x row width 1) (kind-block kind)))))))
+       (layout-rows cur-line (cursor-content-row doc pos cur-line blocks) blocks top bottom total)))))
 
 (define (ensure-overlay!)
   (unless *pushed?*
@@ -315,23 +416,26 @@
                                            "required_size"
                                            (lambda (_ size) size))))))
 
-;; Compare the buffer of `doc-id` with the file `base-path` instead of the git index, and turn the
-;; overlay on. `reverse?` says the buffer is the old side (so its extra lines show red). Used by
-;; diffview to highlight the two sides of a commit.
-(define (mini-diff-compare! doc-id base-path reverse?)
-  (set! *bases* (hash-insert *bases* (doc-key doc-id) (hash 'path base-path 'reverse? reverse?)))
+;; Compare the buffer of `doc-id` with the file `base-path` instead of the git index (#f: the index
+;; again), and turn the overlay on. Used by diffview to show a commit's changes. Turning the overlay
+;; off goes back to the index for every buffer.
+(define (mini-diff-compare! doc-id base-path)
+  (set! *bases* (if base-path (hash-insert *bases* (doc-key doc-id) base-path) (hash-remove *bases* (doc-key doc-id))))
   (unless *visible?* (show!))
   (refresh-doc! doc-id))
 
 ;;; --- hooks -----------------------------------------------------------------------------
 
 (register-hook 'document-changed (lambda (doc-id _old) (refresh-soon! doc-id)))
+(register-hook 'selection-did-change (lambda (_view) (when *visible?* (resync-later!))))
+(register-hook 'on-mode-switch (lambda (_event) (when *visible?* (resync-later!))))
 (register-hook 'document-saved (lambda (doc-id) (enqueue-thread-local-callback (lambda () (when *visible?* (refresh-doc! doc-id))))))
 (register-hook 'document-opened (lambda (doc-id) (enqueue-thread-local-callback (lambda () (when *visible?* (refresh-doc! doc-id))))))
 ;; Focus moved to another buffer: diff it (it may never have been, or changed behind our back).
 (register-hook 'document-focus-lost
                (lambda (_doc)
-                 (enqueue-thread-local-callback (lambda () (when *visible?* (refresh-doc! (focused-doc)))))))
+                 (enqueue-thread-local-callback (lambda ()
+                                                  (when *visible?* (refresh-doc! (focused-doc)))))))
 
 ;;; --- commands --------------------------------------------------------------------------
 

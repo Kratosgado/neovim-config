@@ -25,6 +25,7 @@
         "h        collapse group    za     toggle group"
         "c        commit staged (asks for a message)"
         "H        history of the file"
+        "history: ret what a commit changed, w the file since it"
         "/        filter            esc    clear filter"
         "y Y      copy relative / absolute path"
         "]x [x    next / previous conflict (in the file)"
@@ -76,7 +77,7 @@
 (define (hint-text focused? mode)
   (cond
     [(not focused?) "<space>gf focus"]
-    [(equal? mode 'history) "ret diff  y hash  q back  ? help"]
+    [(equal? mode 'history) "ret diff  w since  y hash  q back  ? help"]
     [else "s stage  u unstage  x restore  c commit  ? help"]))
 
 (define (render _state rect buffer)

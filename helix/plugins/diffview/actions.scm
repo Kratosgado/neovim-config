@@ -29,6 +29,7 @@
          open-row!
          open-history!
          open-commit!
+         open-since-commit!
          close-history!
          first-conflict-line
          file-conflicts?
@@ -214,24 +215,22 @@
 
 (define (focus-editor!) (set-box! *focused?* #f))
 
-;; Left and right of a side-by-side view, `right` being the live file or a snapshot. The overlay of
-;; mini-diff highlights both sides against each other: the left one is the old side (extra lines
-;; red), a snapshot on the right is compared with the left (added green, changed blue). A live file
-;; on the right keeps mini-diff's own comparison with the index.
-(define (show-pair! left right line right-snapshot?)
+;; Open `file` with mini-diff's overlay comparing it with `base` (#f: the git index): removed lines
+;; are shown again in red, added lines green, changed lines blue. Only the focused view can be painted,
+;; so a diff is one view rather than two side by side.
+(define (show-diff! file base)
   (focus-editor!)
-  (helix.open left)
-  (let ([left-doc (editor->doc-id (editor-focus))])
-    (helix.vsplit right)
-    (let ([right-doc (editor->doc-id (editor-focus))])
-      (with-handler
-       (lambda (_) void)
-       (begin
-         (mini-diff-compare! left-doc right #t)
-         (when right-snapshot? (mini-diff-compare! right-doc left #f))))))
-  (when line
-    (helix.goto (number->string line))
-    (helix.static.align_view_center)))
+  (helix.open file)
+  ;; the focused document changes once the open went through, so find the buffer by its path
+  (enqueue-thread-local-callback
+   (lambda ()
+     (let ([doc (doc-for-path file)])
+       (when doc
+         (with-handler (lambda (_) void) (mini-diff-compare! doc base)))))))
+
+(define (doc-for-path path)
+  (let ([hit (filter (lambda (d) (equal? (editor-document->path d) path)) (editor-all-documents))])
+    (and (pair? hit) (car hit))))
 
 (define (open-row! row)
   (when (and row (equal? (hash-ref row 'kind) 'file))
@@ -252,18 +251,15 @@
         [(equal? g 'untracked)
          (focus-editor!)
          (helix.open work)]
-        [(equal? g 'unstaged)
+        [(and (equal? g 'unstaged) (equal? letter "D"))
          (let ([index (snapshot-path "index" rel)])
-           (snapshots! (list (cons index (string-append ":" rel)))
-                       (lambda ()
-                         (if (equal? letter "D")
-                             (begin (focus-editor!) (helix.open index))
-                             (show-pair! index work #f #f)))))]
+           (snapshots! (list (cons index (string-append ":" rel))) (lambda () (focus-editor!) (helix.open index))))]
+        [(equal? g 'unstaged) (show-diff! work #f)]
         [else
          (let ([head (snapshot-path "head" orig)]
                [index (snapshot-path "index" rel)])
            (snapshots! (list (cons head (string-append "HEAD:" orig)) (cons index (string-append ":" rel)))
-                       (lambda () (show-pair! head index #f #t))))]))))
+                       (lambda () (show-diff! index head))))]))))
 
 ;;; --- file history ----------------------------------------------------------------------
 
@@ -292,7 +288,7 @@
   (set-box! *cursor* 0)
   (set-box! *scroll* 0))
 
-;; The commit's version of the file next to its parent's.
+;; What the commit changed: its version of the file, compared with its parent's.
 (define (open-commit! commit)
   (let* ([rel (unbox *history-path*)]
          [h (hash-ref commit 'hash)]
@@ -300,4 +296,17 @@
          [before (snapshot-path (string-append short "^") rel)]
          [after (snapshot-path short rel)])
     (snapshots! (list (cons before (string-append h "^:" rel)) (cons after (string-append h ":" rel)))
-                (lambda () (show-pair! before after #f #t)))))
+                (lambda ()
+                  (show-diff! after before)
+                  (message! 'info (string-append "diffview: changes made by " short " (" (hash-ref commit 'subject) ")"))))))
+
+;; The working file compared with the commit's version: what changed since that commit.
+(define (open-since-commit! commit)
+  (let* ([rel (unbox *history-path*)]
+         [h (hash-ref commit 'hash)]
+         [short (hash-ref commit 'short)]
+         [at (snapshot-path short rel)])
+    (snapshots! (list (cons at (string-append h ":" rel)))
+                (lambda ()
+                  (show-diff! (abs-path rel) at)
+                  (message! 'info (string-append "diffview: changes since " short "; <space>go turns the overlay off"))))))

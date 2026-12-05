@@ -209,5 +209,6 @@
       [(equal? k "?") (set-box! *mode* 'help)]
       [(not commit) void]
       [(member k '("ret" "l" "right" "o")) (open-commit! commit)]
+      [(equal? k "w") (open-since-commit! commit)]
       [(equal? k "y") (copy! (hash-ref commit 'hash))]
       [else void])))

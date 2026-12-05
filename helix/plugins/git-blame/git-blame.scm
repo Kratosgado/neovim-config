@@ -33,6 +33,7 @@
 (require-builtin helix/core/text as text.)
 (require-builtin steel/time)
 (require "plugins/git-blame/model.scm")
+(require "plugins/inlay.scm")
 
 (provide git-blame-toggle
          git-blame-enable
@@ -69,9 +70,8 @@
 ;; Where the cursor was when the current generation started: (list doc-key view line).
 (define *target* #f)
 ;; The hint on screen: (hash 'key doc-key 'view view 'idx char-index 'text text 'info info), or #f.
+;; The hint itself lives in inlay.scm, which keeps every plugin's hints in order and follows edits.
 (define *shown* #f)
-;; Hints left in views that lost focus before they could be removed: list of such hashes.
-(define *orphans* '())
 ;; doc-key -> instant its language servers were first seen ready.
 (define *ready-since* (hash))
 ;; When the current generation started, and whether a key press started it.
@@ -124,34 +124,18 @@
                [end (- next 1)])
           (if (and (> end 0) (equal? (text.rope-char-ref rope (- end 1)) #\return)) (- end 1) end)))))
 
-;; Remove the shown hint if it is in the focused view; otherwise keep it as an orphan.
+;; Remove the shown hint. inlay.scm removes it from another view once that view is focused.
 (define (hide!)
   (when *shown*
-    (let ([key (doc-key (focused-doc))]
-          [view (focused-view)])
-      (if (same-place? *shown* key view)
-          (remove-inlay-hint (hash-ref *shown* 'idx) (hash-ref *shown* 'text))
-          (set! *orphans* (cons *shown* *orphans*))))
+    (inlay-clear-owner! 'git-blame)
     (set! *shown* #f)))
 
-;; Remove orphans that belong to the focused view.
-(define (sweep-orphans!)
-  (let ([key (doc-key (focused-doc))]
-        [view (focused-view)])
-    (set! *orphans*
-          (filter (lambda (h)
-                    (if (same-place? h key view)
-                        (begin
-                          (remove-inlay-hint (hash-ref h 'idx) (hash-ref h 'text))
-                          #f)
-                        #t))
-                  *orphans*))))
-
 (define (show! key view line text info)
-  (let* ([rope (editor->text (focused-doc))]
+  (let* ([doc (focused-doc)]
+         [rope (editor->text doc)]
          [idx (and (< line (text.rope-len-lines rope)) (line-end-index rope line))])
     (when idx
-      (add-inlay-hint idx text)
+      (inlay-set! 'git-blame doc (list (cons idx text)))
       (set! *shown* (hash 'key key 'view view 'idx idx 'text text 'info info))
       (helix.redraw))))
 
@@ -163,10 +147,8 @@
                ms
                (lambda ()
                  (when (and (= g *gen*) *shown* (same-place? *shown* (doc-key (focused-doc)) (focused-view)))
-                   (let ([h *shown*])
-                     (remove-inlay-hint (hash-ref h 'idx) (hash-ref h 'text))
-                     (set! *shown* #f)
-                     (show! (hash-ref h 'key) (hash-ref h 'view) (list-ref *target* 2) (hash-ref h 'text) (hash-ref h 'info)))))))
+                   (inlay-reassert! (focused-doc))
+                   (helix.redraw)))))
             '(400 1200 3000)))
 
 ;;; --- git -------------------------------------------------------------------------------
@@ -224,7 +206,6 @@
   (set! *refresh-at* (instant/now))
   (set! *by-key?* (or (null? by-key) (car by-key)))
   (hide!)
-  (sweep-orphans!)
   (set! *target* (current-target))
   (when (and *enabled?* (not (insert-mode?)))
     (let ([g *gen*])
@@ -269,51 +250,6 @@
           (show! (list-ref *target* 0) (list-ref *target* 1) (list-ref *target* 2) text info)
           (reassert-later! g))))))
 
-;;; --- keeping the hint index right across edits -----------------------------------------
-
-;; Longest k <= limit with (slice a 0 k) = (slice b 0 k), by bisection on native slices.
-(define (common-prefix a b limit)
-  (let loop ([lo 0] [hi limit])
-    (if (>= lo hi)
-        lo
-        (let ([mid (quotient (+ lo hi 1) 2)])
-          (if (equal? (text.rope->string (text.rope->slice a 0 mid)) (text.rope->string (text.rope->slice b 0 mid)))
-              (loop mid hi)
-              (loop lo (- mid 1)))))))
-
-(define (common-suffix a b limit)
-  (let ([la (text.rope-len-chars a)]
-        [lb (text.rope-len-chars b)])
-    (let loop ([lo 0] [hi limit])
-      (if (>= lo hi)
-          lo
-          (let ([mid (quotient (+ lo hi 1) 2)])
-            (if (equal? (text.rope->string (text.rope->slice a (- la mid) la))
-                        (text.rope->string (text.rope->slice b (- lb mid) lb)))
-                (loop mid hi)
-                (loop lo (- mid 1))))))))
-
-;; Where Helix moved an inlay hint at `idx` when `old` became `new` (one contiguous change,
-;; mapped with Assoc::After like Helix's ChangeSet::map_pos).
-(define (mapped-index old new idx)
-  (let* ([lo (text.rope-len-chars old)]
-         [ln (text.rope-len-chars new)]
-         [p (common-prefix old new (min lo ln))]
-         [s (common-suffix old new (- (min lo ln) p))]
-         [del-end (- lo s)]
-         [delta (- ln lo)])
-    (cond
-      [(> p idx) idx] ; change after the hint
-      [(and (= p idx) (> del-end idx)) idx] ; change starts at the hint and deletes after it
-      [(<= del-end idx) (+ idx delta)] ; change before the hint, or an insertion at it
-      [else (- ln s)]))) ; the hint was inside the deleted text
-
-(define (on-document-changed doc-id old-text)
-  (when (and *shown* (equal? (hash-ref *shown* 'key) (doc-key doc-id)))
-    (let ([new-text (editor->text doc-id)])
-      (set! *shown* (hash-insert *shown* 'idx (mapped-index old-text new-text (hash-ref *shown* 'idx))))))
-  (refresh!))
-
 ;;; --- hooks -----------------------------------------------------------------------------
 
 (define (on-selection-changed)
@@ -321,7 +257,7 @@
     (refresh!)))
 
 (register-hook 'selection-did-change (lambda (_view) (on-selection-changed)))
-(register-hook 'document-changed (lambda (doc-id old-text) (on-document-changed doc-id old-text)))
+(register-hook 'document-changed (lambda (_doc-id _old-text) (refresh!)))
 (register-hook 'on-mode-switch (lambda (_event) (refresh!)))
 ;; Fires after focus moved: blame wherever the cursor is now.
 (register-hook 'document-focus-lost (lambda (_doc) (enqueue-thread-local-callback refresh!)))
