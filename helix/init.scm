@@ -76,6 +76,16 @@
 ;; See plugins/spider/README.md.
 (require "plugins/spider/spider.scm")
 
+;; mini-diff: port of the mini.diff overlay, tints lines that differ from git's index.
+;; Bound to <space>go, ]h and [h below. See plugins/mini-diff/README.md.
+(require "plugins/mini-diff/mini-diff.scm")
+
+
+;; fake-warp.hx: flashes a non-block cursor shape on mode switch / cursor movement so terminal
+;; cursor animations (e.g. Ghostty shaders) trigger for Helix's block cursor.
+;;   forge pkg install --git https://github.com/Xerxes-2/fake-warp.hx.git
+(require "fake-warp/fake-warp.scm")
+(install-fake-warp!)
 
 ;; Keybindings. They live here, after the plugins are required, so the key menu shows each
 ;; command's doc (helix.scm runs before the plugins exist and would show "Undocumented").
@@ -97,7 +107,7 @@
                           (s ":workspace-stack")
                           (e ":workspace-edit")
                           (l ":workspace-reload"))
-                       (g (g ":workspace-git") (G ":git-open-here"))
+                       (g (g ":workspace-git") (G ":git-open-here") (o ":mini-diff-toggle"))
                        ;; <leader>ft: toggle the bottom terminal, <leader>fT: another one
                        (s (r ":scooter"))
                        (f (t ":term-toggle") (T ":term-new") (+ ":term-grow") (- ":term-shrink"))
@@ -162,3 +172,8 @@
                 ;; ]u / [u: next / previous uncovered lines, like ]d / [d for diagnostics
                 ("]" (u ":coverage-next"))
                 ("[" (u ":coverage-prev"))))
+
+;; mini-diff (plugins/mini-diff): <leader>go toggles the overlay, ]h / [h jump between hunks
+(keymap (global)
+        (normal ("]" (h ":mini-diff-next"))
+                ("[" (h ":mini-diff-prev"))))

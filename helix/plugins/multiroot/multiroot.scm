@@ -574,9 +574,10 @@
       (in-folder args #true (lambda (_) (helix.static.global_search)))
       (helix.static.global_search)))
 
+;; Without a workspace this is plain lazygit at the project root. The doc is one line: Helix's
+;; key menu sizes its box by key count, so a second doc line hides the last key under <space>g.
 ;;@doc
 ;; Open lazygit at a workspace folder (default: the current buffer's): :workspace-git [folder]
-;; Without a workspace this is plain lazygit at the project root.
 (define (workspace-git . args)
   (if *ws*
       (in-folder args #false (lambda (_) (git-open)))
