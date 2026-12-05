@@ -85,6 +85,11 @@
 ;; See plugins/diffview/README.md.
 (require "plugins/diffview/diffview.scm")
 
+;; gh-actions: a VSCode-style GitHub Actions panel on the right (<space>gA): workflows, runs,
+;; jobs, logs, re-run, dispatch, secrets and variables through the gh CLI. Keys are under
+;; <space>g below. See plugins/gh-actions/README.md.
+(require "plugins/gh-actions/gh-actions.scm")
+
 
 ;; fake-warp.hx: flashes a non-block cursor shape on mode switch / cursor movement so terminal
 ;; cursor animations (e.g. Ghostty shaders) trigger for Helix's block cursor.
@@ -201,3 +206,17 @@
                           (x ":diffview-restore-file")))
                 ("]" (x ":diffview-conflict-next"))
                 ("[" (x ":diffview-conflict-prev"))))
+
+;; gh-actions (plugins/gh-actions): <leader>gA toggles the panel on the right, <leader>gr* are
+;; shortcuts into it. The panel reads its own keys, see plugins/gh-actions/keys.scm.
+(keymap (global)
+        (normal (space (g (A ":gh-actions-toggle")
+                          (r (r ":gh-actions-runs")
+                             (l ":gh-actions-logs")
+                             (d ":gh-actions-dispatch")
+                             (R ":gh-actions-rerun")
+                             (s ":gh-actions-secrets")
+                             (v ":gh-actions-variables")
+                             (o ":gh-actions-open")
+                             (f ":gh-actions-refresh")
+                             (c ":gh-actions-close"))))))

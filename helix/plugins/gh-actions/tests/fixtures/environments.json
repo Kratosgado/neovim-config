@@ -1,0 +1,4 @@
+{"total_count": 2, "environments": [
+  {"name": "production", "html_url": "https://github.com/o/r/settings/environments/1/edit"},
+  {"name": "staging", "html_url": "https://github.com/o/r/settings/environments/2/edit"}
+]}

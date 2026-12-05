@@ -1,0 +1,6 @@
+[
+  {"databaseId": 9003, "number": 31, "displayTitle": "feat: add panel", "status": "in_progress", "conclusion": "", "workflowName": "CI", "headBranch": "main", "event": "push", "createdAt": "2024-05-10T11:58:00Z", "updatedAt": "2024-05-10T11:59:00Z", "url": "https://github.com/o/r/actions/runs/9003"},
+  {"databaseId": 9002, "number": 30, "displayTitle": "fix: flaky test", "status": "completed", "conclusion": "failure", "workflowName": "CI", "headBranch": "fix/flaky", "event": "pull_request", "createdAt": "2024-05-10T09:00:00Z", "updatedAt": "2024-05-10T09:05:00Z", "url": "https://github.com/o/r/actions/runs/9002"},
+  {"databaseId": 9001, "number": 12, "displayTitle": "v1.2.0", "status": "completed", "conclusion": "success", "workflowName": "Release", "headBranch": "v1.2.0", "event": "push", "createdAt": "2024-05-01T10:00:00Z", "updatedAt": "2024-05-01T10:10:00Z", "url": "https://github.com/o/r/actions/runs/9001"},
+  {"databaseId": 9000, "number": 3, "displayTitle": "old thing", "status": "completed", "conclusion": "cancelled", "workflowName": "Removed workflow", "headBranch": "main", "event": "push", "createdAt": "2023-01-01T10:00:00Z", "updatedAt": "2023-01-01T10:10:00Z", "url": "https://github.com/o/r/actions/runs/9000"}
+]

@@ -1,0 +1,9 @@
+{"jobs": [
+  {"databaseId": 7001, "name": "build", "status": "completed", "conclusion": "success", "startedAt": "2024-05-10T09:00:10Z", "completedAt": "2024-05-10T09:02:40Z", "url": "https://github.com/o/r/actions/runs/9002/job/7001",
+   "steps": [
+     {"name": "Set up job", "number": 1, "status": "completed", "conclusion": "success", "startedAt": "2024-05-10T09:00:10Z", "completedAt": "2024-05-10T09:00:12Z"},
+     {"name": "Run tests", "number": 2, "status": "completed", "conclusion": "failure", "startedAt": "2024-05-10T09:00:12Z", "completedAt": "2024-05-10T09:02:30Z"},
+     {"name": "Deploy", "number": 3, "status": "completed", "conclusion": "skipped", "startedAt": "2024-05-10T09:02:30Z", "completedAt": "2024-05-10T09:02:30Z"}
+   ]},
+  {"databaseId": 7002, "name": "lint", "status": "in_progress", "conclusion": "", "startedAt": "2024-05-10T09:00:10Z", "completedAt": "0001-01-01T00:00:00Z", "url": "https://github.com/o/r/actions/runs/9002/job/7002", "steps": []}
+]}

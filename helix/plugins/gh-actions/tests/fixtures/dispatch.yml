@@ -1,0 +1,22 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release' # shown in the UI
+        required: true
+        default: "1.0.0"
+      dry_run:
+        description: Skip publishing
+        type: boolean
+        default: false
+      env:
+        type: choice
+        options:
+          - staging
+          - production
+jobs:
+  build:
+    runs-on: ubuntu-latest
