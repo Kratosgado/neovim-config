@@ -1,0 +1,292 @@
+;; actions.scm: what the panel does: refresh the status, stage / unstage / restore, open a
+;; file's diff, show a file's history. Git runs on worker threads (git.scm).
+;; Part of diffview, see diffview.scm.
+
+(require "helix/editor.scm")
+(require "helix/misc.scm")
+(require "helix/ext.scm")
+(require (prefix-in helix. "helix/commands.scm"))
+(require (prefix-in helix.static. "helix/static.scm"))
+(require "model.scm")
+(require "state.scm")
+(require "git.scm")
+
+(provide current-dir
+         visible-rows
+         current-row
+         message!
+         refresh!
+         row-entries
+         abs-path
+         stage-rows!
+         unstage-rows!
+         restore-rows!
+         checkout-side!
+         stage-all!
+         unstage-all!
+         commit!
+         open-row!
+         open-history!
+         open-commit!
+         close-history!
+         first-conflict-line
+         file-conflicts?
+         read-file
+         ask!
+         move!)
+
+;;; --- small helpers ---------------------------------------------------------------------
+
+(define (read-file path)
+  (with-handler
+   (lambda (_) "")
+   (let* ([port (open-input-file path)]
+          [text (read-port-to-string port)])
+     (close-input-port port)
+     text)))
+
+(define (message! level text)
+  (set-box! *message* (cons level text))
+  (if (equal? level 'error) (set-error! text) (set-status! text)))
+
+(define (first-line s)
+  (let ([ls (filter (lambda (l) (not (equal? (trim l) ""))) (split-many s "\n"))])
+    (if (pair? ls) (car ls) "")))
+
+;; The directory git runs in: the repository once known, else the focused file's, else the workspace.
+(define (current-dir)
+  (or (unbox *root*)
+      (let ([path (with-handler (lambda (_) #f) (editor-document->path (editor->doc-id (editor-focus))))])
+        (if (string? path) (file-parent path) (helix-find-workspace)))))
+
+(define (abs-path rel) (string-append (unbox *root*) "/" rel))
+
+(define (contains-ci? s sub)
+  (or (equal? sub "") (and (string-contains? (string-downcase s) (string-downcase sub)) #t)))
+
+;; Panel rows with the filter applied.
+(define (visible-rows)
+  (let ([f (unbox *filter*)])
+    (panel-rows (filter (lambda (e) (contains-ci? (hash-ref e 'path) f)) (unbox *entries*)) (unbox *collapsed*))))
+
+(define (current-row rows)
+  (and (pair? rows) (list-ref rows (max 0 (min (unbox *cursor*) (- (length rows) 1))))))
+
+(define (move! d count)
+  (set-box! *cursor* (max 0 (min (- count 1) (+ (unbox *cursor*) d)))))
+
+;; A confirmation prompt: `action` runs on y / enter.
+(define (ask! message action)
+  (set-box! *confirm* (hash 'message message 'action action))
+  (set-box! *mode* 'confirm))
+
+;;; --- status ----------------------------------------------------------------------------
+
+;; Read the repository's status again. `then` runs once the entries are in.
+(define (refresh! then)
+  (let ([g (+ 1 (unbox *gen*))]
+        [dir (current-dir)])
+    (set-box! *gen* g)
+    (set-box! *loading?* #t)
+    (git-async dir '("rev-parse" "--show-toplevel") #f
+               (lambda (res)
+                 (cond
+                   [(not (equal? g (unbox *gen*))) void]
+                   [(not (car res))
+                    (set-box! *loading?* #f)
+                    (set-box! *entries* '())
+                    (message! 'error "diffview: not inside a git repository")
+                    (helix.redraw)]
+                   [else
+                    (let ([root (trim (cdr res))])
+                      (set-box! *root* root)
+                      (git-async root '("status" "--porcelain=v2" "-z" "--branch" "--untracked-files=all") #f
+                                 (lambda (st)
+                                   (when (equal? g (unbox *gen*))
+                                     (set-box! *loading?* #f)
+                                     (when (car st)
+                                       (set-box! *entries* (parse-status (cdr st)))
+                                       (set-box! *branch* (parse-branch (cdr st))))
+                                     (unless (car st) (message! 'error (string-append "diffview: " (first-line (cdr st)))))
+                                     (set-box! *cursor* (max 0 (min (unbox *cursor*) (- (length (visible-rows)) 1))))
+                                     (when then (then))
+                                     (helix.redraw)))))])))))
+
+;;; --- stage, unstage, restore -----------------------------------------------------------
+
+;; The entries a row stands for: a file row its entry, a header row all entries of its group.
+(define (row-entries row)
+  (cond
+    [(not row) '()]
+    [(equal? (hash-ref row 'kind) 'file) (list (hash-ref row 'entry))]
+    [else (let ([g (hash-ref row 'group)])
+            (filter (lambda (e) (equal? (hash-ref e 'group) g)) (unbox *entries*)))]))
+
+(define (paths-of entries) (map (lambda (e) (hash-ref e 'path)) entries))
+
+;; Run git in the repository, say `done` on success or git's first error line, then refresh.
+(define (git-then! args done)
+  (git-async (unbox *root*) args #t
+             (lambda (res)
+               (if (car res)
+                   (message! 'info done)
+                   (message! 'error (string-append "diffview: " (first-line (cdr res)))))
+               (refresh! #f))))
+
+(define (file-conflicts? rel) (> (count-conflicts (read-file (abs-path rel))) 0))
+
+(define (do-stage! paths)
+  (git-then! (append '("add" "--") paths) (string-append "staged " (number->string (length paths)) " file(s)")))
+
+(define (stage-rows! row)
+  (let* ([es (row-entries row)]
+         [paths (paths-of es)])
+    (cond
+      [(null? paths) void]
+      [(equal? (hash-ref (car es) 'group) 'staged) (message! 'info "diffview: already staged")]
+      [(pair? (filter file-conflicts? paths))
+       (ask! "A file still has conflict markers. Stage anyway?" (lambda () (do-stage! paths)))]
+      [else (do-stage! paths)])))
+
+(define (unstage-rows! row)
+  (let* ([es (row-entries row)]
+         [paths (paths-of es)])
+    (cond
+      [(null? paths) void]
+      [(not (equal? (hash-ref (car es) 'group) 'staged)) (message! 'info "diffview: not staged")]
+      [else (git-then! (append '("reset" "-q" "--") paths) (string-append "unstaged " (number->string (length paths)) " file(s)"))])))
+
+(define (restore-rows! row)
+  (let* ([es (row-entries row)]
+         [paths (paths-of es)]
+         [g (and (pair? es) (hash-ref (car es) 'group))])
+    (cond
+      [(null? paths) void]
+      [(equal? g 'staged) (message! 'error "diffview: unstage first, then restore")]
+      [else
+       (let ([what (cond [(equal? g 'untracked) "Delete"] [(equal? g 'conflict) "Re-create the conflict markers of"] [else "Discard the changes of"])]
+             [args (cond [(equal? g 'untracked) (append '("clean" "-fdq" "--") paths)]
+                         [(equal? g 'conflict) (append '("checkout" "--merge" "--") paths)]
+                         [else (append '("checkout" "--") paths)])])
+         (ask! (string-append what " " (if (= (length paths) 1) (car paths) (string-append (number->string (length paths)) " files")) "?")
+               (lambda () (git-then! args "restored"))))])))
+
+;; Take a whole side of a conflicted file: `git checkout --ours|--theirs`.
+(define (checkout-side! row side)
+  (let ([es (filter (lambda (e) (equal? (hash-ref e 'group) 'conflict)) (row-entries row))])
+    (if (null? es)
+        (message! 'error "diffview: not a conflicted file")
+        (let ([paths (paths-of es)])
+          (ask! (string-append "Take " side " for " (if (= (length paths) 1) (car paths) (string-append (number->string (length paths)) " files")) "?")
+                (lambda ()
+                  (git-then! (append (list "checkout" (string-append "--" side) "--") paths) (string-append "took " side))))))))
+
+(define (stage-all!) (git-then! '("add" "-A") "staged everything"))
+(define (unstage-all!) (git-then! '("reset" "-q") "unstaged everything"))
+
+(define (commit! msg)
+  (if (equal? (trim msg) "")
+      (message! 'error "diffview: empty commit message")
+      (git-then! (list "commit" "-m" msg) "committed")))
+
+;;; --- opening diffs ---------------------------------------------------------------------
+
+;; The line (1-based) of the first conflict of a file, or #f.
+(define (first-conflict-line rel)
+  (let ([rs (parse-conflicts (read-file (abs-path rel)))])
+    (and (pair? rs) (+ 1 (hash-ref (car rs) 'start)))))
+
+(define SHOW-SCRIPT
+  (string-append "root=$1; shift; "
+                 "while [ $# -gt 1 ]; do mkdir -p \"$(dirname \"$1\")\"; "
+                 "git -C \"$root\" show \"$2\" >\"$1\" 2>/dev/null || : >\"$1\"; shift 2; done"))
+
+(define (snapshot-path label rel)
+  (string-append (tmp-dir) "/hx-diffview/" label "/" rel))
+
+;; Write `spec` versions of files to scratch files and call `then` when done.
+;; `pairs`: list of (out . spec).
+(define (snapshots! pairs then)
+  (sh-async SHOW-SCRIPT
+            (cons (unbox *root*) (apply append (map (lambda (p) (list (car p) (cdr p))) pairs)))
+            (lambda (res) (then))))
+
+(define (focus-editor!) (set-box! *focused?* #f))
+
+;; Left and right of a side-by-side view, `right` being the live file or a snapshot.
+(define (show-pair! left right line)
+  (focus-editor!)
+  (helix.open left)
+  (helix.vsplit right)
+  (when line
+    (helix.goto (number->string line))
+    (helix.static.align_view_center)))
+
+(define (open-row! row)
+  (when (and row (equal? (hash-ref row 'kind) 'file))
+    (let* ([e (hash-ref row 'entry)]
+           [rel (hash-ref e 'path)]
+           [orig (or (hash-ref e 'orig) rel)]
+           [g (hash-ref e 'group)]
+           [letter (hash-ref e 'letter)]
+           [work (abs-path rel)])
+      (cond
+        [(equal? g 'conflict)
+         (focus-editor!)
+         (helix.open work)
+         (let ([l (first-conflict-line rel)])
+           (when l
+             (helix.goto (number->string l))
+             (helix.static.align_view_center)))]
+        [(equal? g 'untracked)
+         (focus-editor!)
+         (helix.open work)]
+        [(equal? g 'unstaged)
+         (let ([index (snapshot-path "index" rel)])
+           (snapshots! (list (cons index (string-append ":" rel)))
+                       (lambda ()
+                         (if (equal? letter "D")
+                             (begin (focus-editor!) (helix.open index))
+                             (show-pair! index work #f)))))]
+        [else
+         (let ([head (snapshot-path "head" orig)]
+               [index (snapshot-path "index" rel)])
+           (snapshots! (list (cons head (string-append "HEAD:" orig)) (cons index (string-append ":" rel)))
+                       (lambda () (show-pair! head index #f))))]))))
+
+;;; --- file history ----------------------------------------------------------------------
+
+(define LOG-FORMAT "--format=%h%x1f%H%x1f%an%x1f%ar%x1f%s")
+
+;; Show the commits that touched `rel` (a path relative to the repository), following renames.
+(define (open-history! rel)
+  (set-box! *history-path* rel)
+  (set-box! *history* '())
+  (set-box! *mode* 'history)
+  (set-box! *cursor* 0)
+  (set-box! *scroll* 0)
+  (set-box! *loading?* #t)
+  (git-async (unbox *root*) (list "log" "--follow" "-n" "300" LOG-FORMAT "--" rel) #f
+             (lambda (res)
+               (set-box! *loading?* #f)
+               (if (car res)
+                   (set-box! *history* (parse-log (cdr res)))
+                   (message! 'error "diffview: git log failed"))
+               (helix.redraw))))
+
+(define (close-history!)
+  (set-box! *mode* 'files)
+  (set-box! *history-path* #f)
+  (set-box! *history* '())
+  (set-box! *cursor* 0)
+  (set-box! *scroll* 0))
+
+;; The commit's version of the file next to its parent's.
+(define (open-commit! commit)
+  (let* ([rel (unbox *history-path*)]
+         [h (hash-ref commit 'hash)]
+         [short (hash-ref commit 'short)]
+         [before (snapshot-path (string-append short "^") rel)]
+         [after (snapshot-path short rel)])
+    (snapshots! (list (cons before (string-append h "^:" rel)) (cons after (string-append h ":" rel)))
+                (lambda () (show-pair! before after #f)))))

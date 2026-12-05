@@ -80,6 +80,11 @@
 ;; Bound to <space>go, ]h and [h below. See plugins/mini-diff/README.md.
 (require "plugins/mini-diff/mini-diff.scm")
 
+;; diffview: port of diffview.nvim, a file panel on the left (<space>gd), side-by-side diffs,
+;; merge conflict tint and per-region resolution, file history. Keys are under <space>g below.
+;; See plugins/diffview/README.md.
+(require "plugins/diffview/diffview.scm")
+
 
 ;; fake-warp.hx: flashes a non-block cursor shape on mode switch / cursor movement so terminal
 ;; cursor animations (e.g. Ghostty shaders) trigger for Helix's block cursor.
@@ -177,3 +182,22 @@
 (keymap (global)
         (normal ("]" (h ":mini-diff-next"))
                 ("[" (h ":mini-diff-prev"))))
+
+;; diffview (plugins/diffview): <leader>g keys next to the workspace git ones, ]x / [x jump between
+;; merge conflicts. The panel reads its own keys, see plugins/diffview/keys.scm.
+(keymap (global)
+        (normal (space (g (d ":diffview-open")
+                          (D ":diffview-close")
+                          (h ":diffview-history")
+                          (f ":diffview-focus-files")
+                          (t ":diffview-toggle-files")
+                          (c (o ":diffview-conflict-ours")
+                             (t ":diffview-conflict-theirs")
+                             (b ":diffview-conflict-both")
+                             (n ":diffview-conflict-none")
+                             (B ":diffview-conflict-base"))
+                          (s ":diffview-stage-file")
+                          (u ":diffview-unstage-file")
+                          (x ":diffview-restore-file")))
+                ("]" (x ":diffview-conflict-next"))
+                ("[" (x ":diffview-conflict-prev"))))
