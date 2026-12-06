@@ -140,6 +140,8 @@
 (register-hook 'document-opened (lambda (doc-id) (scan-soon! doc-id)))
 (register-hook 'document-changed (lambda (doc-id _old) (scan-soon! doc-id)))
 (register-hook 'document-saved (lambda (doc-id) (scan-soon! doc-id)))
+;; Loaded lazily (plugins/lazy): tint conflicts in documents that were already open.
+(enqueue-thread-local-callback (lambda () (for-each scan! (editor-all-documents))))
 
 ;;; --- commands --------------------------------------------------------------------------
 

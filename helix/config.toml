@@ -63,9 +63,7 @@ esc = ["collapse_selection", "keep_primary_selection"]
 
 [keys.normal.space]
 # <leader><space>: find files, <leader>/: grep (bound in init.scm to the workspace-aware commands)
-# <leader>e / <leader>E: mini-files (current file / workspace root), see plugins/mini-files
-e = ":mini-files-open"
-E = ":mini-files-open-root"
+# <leader>e / <leader>E: mini-files, bound in init.scm so the key menu shows their docs
 # <leader>, : buffer picker
 "," = "buffer_picker"
 # <leader>bd: close buffer

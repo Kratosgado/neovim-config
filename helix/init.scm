@@ -15,13 +15,20 @@
 (set-terminal-layout-fraction! 'bottom 3/10)
 (set-terminal-layout-fraction! 'right 4/10)
 
+;; lazy.scm: plugins below load on first use of one of their commands (see plugins/lazy/lazy.scm).
+(require "plugins/lazy/lazy.scm")
+
 ;; neotest: port of neotest, runs jest/vitest, pytest, go, cargo and dart/flutter tests, with a
 ;; summary panel on the left (<space>ts). Keys are under <space>t below. See plugins/neotest/README.md.
 ;; coverage: port of nvim-coverage, runs tests with coverage and tints covered / uncovered lines.
 ;; Keys are <space>tc* below. See plugins/coverage/README.md.
-;; Required before moka so its statusline can show the file's coverage.
-(require "plugins/neotest/neotest.scm")
-(require "plugins/coverage/coverage.scm")
+;; coverage-statusline (below) feeds the moka statusline.
+(lazy-require "plugins/neotest/neotest.scm"
+  test-nearest test-file test-all test-last test-stop test-summary test-output test-output-last neotest-configure!)
+(lazy-require "plugins/coverage/coverage.scm"
+  coverage-run coverage-stop coverage-next coverage-prev coverage-load coverage-toggle coverage-clear coverage-summary coverage-configure!)
+;; Called on every redraw: returns "" until coverage has loaded, instead of loading it.
+(lazy-passive "plugins/coverage/coverage.scm" coverage-statusline "")
 
 ;; moka.hx: statusline on the last screen row (below terminals, like Neovim's global statusline).
 ;; Helix's own statusline row is blanked, so bottom terminals cover it.
@@ -37,8 +44,10 @@
                                 #:align 'right
                                 #:gap 2)))
 (moka-enable!)
-;; Keep the statusline out of the neotest summary panel's way.
-(neotest-configure! #:on-panel-resize moka-set-forest-clip!)
+;; Keep the statusline out of the neotest summary panel's way (runs when neotest first loads).
+(lazy-on-load "plugins/neotest/neotest.scm"
+              "(require \"moka/moka.scm\")"
+              "(neotest-configure! #:on-panel-resize moka-set-forest-clip!)")
 (set-terminal-cover-statusline! #t)
 
 ;; lazygit.hx: lazygit in a floating terminal, reloads buffers on quit.
@@ -58,15 +67,17 @@
 (fresco-start!)
 
 ;; scooter.hx: project-wide search and replace (:scooter), bound to <space>sr in helix.scm.
-(require "scooter/scooter.scm")
+(lazy-require "scooter/scooter.scm" scooter)
 
 ;; multiroot.hx: VSCode-style multi-root workspaces (see plugins/multiroot/README.md).
 ;; Reads .nvim-workspace.json, so the same file works with multiroot.nvim.
-(require "plugins/multiroot/multiroot.scm")
+(lazy-require "plugins/multiroot/multiroot.scm"
+  workspace-open workspace-close workspace-reload workspace-edit workspace-create workspace-add-folder workspace-remove-folder workspace-list workspace-recent workspace-detect workspace-folder workspace-files workspace-grep workspace-git workspace-term workspace-term-list workspace-task workspace-task-list workspace-stack workspace-stack-list workspace-save-session workspace-load-session workspace-sync-lsp)
 
 ;; mini-files: port of mini.files (columns, preview, edit-to-manipulate). Bound to <space>e / <space>E
 ;; in config.toml; press g? inside it for keys. See plugins/mini-files/README.md.
-(require "plugins/mini-files/mini-files.scm")
+(lazy-require "plugins/mini-files/mini-files.scm"
+  mini-files-open mini-files-open-root mini-files-close mini-files-configure!)
 
 ;; git-blame: port of git-blame.nvim, blame for the cursor line at the end of the line.
 ;; See plugins/git-blame/README.md.
@@ -74,28 +85,28 @@
 
 ;; spider: port of nvim-spider, subword w/e/b. Bound to W / e / b in helix.scm.
 ;; See plugins/spider/README.md.
-(require "plugins/spider/spider.scm")
+(lazy-require "plugins/spider/spider.scm"
+  spider-w spider-e spider-b spider-ge)
 
 ;; mini-diff: port of the mini.diff overlay, tints lines that differ from git's index.
 ;; Bound to <space>go, ]h and [h below. See plugins/mini-diff/README.md.
-(require "plugins/mini-diff/mini-diff.scm")
+(lazy-require "plugins/mini-diff/mini-diff.scm"
+  mini-diff-toggle mini-diff-next mini-diff-prev mini-diff-refresh mini-diff-configure! mini-diff-compare!)
 
 ;; diffview: port of diffview.nvim, a file panel on the left (<space>gd), side-by-side diffs,
 ;; merge conflict tint and per-region resolution, file history. Keys are under <space>g below.
 ;; See plugins/diffview/README.md.
-(require "plugins/diffview/diffview.scm")
+(lazy-require "plugins/diffview/diffview.scm"
+  diffview-open diffview-close diffview-toggle-files diffview-focus-files diffview-history diffview-refresh diffview-conflict-ours diffview-conflict-theirs diffview-conflict-both diffview-conflict-none diffview-conflict-base diffview-conflict-next diffview-conflict-prev diffview-stage-file diffview-unstage-file diffview-restore-file diffview-configure!)
+;; Its merge-conflict tint must still work on files you open, so load it when a file has markers.
+(lazy-load-on-text "plugins/diffview/diffview.scm" "<<<<<<<")
 
 ;; gh-actions: a VSCode-style GitHub Actions panel on the right (<space>gA): workflows, runs,
 ;; jobs, logs, re-run, dispatch, secrets and variables through the gh CLI. Keys are under
 ;; <space>g below. See plugins/gh-actions/README.md.
-(require "plugins/gh-actions/gh-actions.scm")
+(lazy-require "plugins/gh-actions/gh-actions.scm"
+  gh-actions-toggle gh-actions-open gh-actions-close gh-actions-refresh gh-actions-runs gh-actions-logs gh-actions-dispatch gh-actions-secrets gh-actions-variables gh-actions-rerun gh-actions-configure!)
 
-
-;; fake-warp.hx: flashes a non-block cursor shape on mode switch / cursor movement so terminal
-;; cursor animations (e.g. Ghostty shaders) trigger for Helix's block cursor.
-;;   forge pkg install --git https://github.com/Xerxes-2/fake-warp.hx.git
-(require "fake-warp/fake-warp.scm")
-(install-fake-warp!)
 
 ;; Keybindings. They live here, after the plugins are required, so the key menu shows each
 ;; command's doc (helix.scm runs before the plugins exist and would show "Undocumented").
@@ -106,6 +117,9 @@
                        ;; keys fall back to Helix's own file picker / grep / lazygit
                        ;; when no workspace is open.
                        (space ":workspace-files")
+                       ;; <leader>e / <leader>E: mini-files at the current file / workspace root
+                       (e ":mini-files-open")
+                       (E ":mini-files-open-root")
                        (/ ":workspace-grep")
                        (m (o ":workspace-open")
                           (r ":workspace-recent")
