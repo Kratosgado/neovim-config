@@ -9,7 +9,6 @@ do
     pcall(dofile, fathom)
   end
 end
-o.rebind("SUPER + grave", "Toggle floating window peek", "omarchy-shell b.peek toggle")
 
 -- fathom: end
 

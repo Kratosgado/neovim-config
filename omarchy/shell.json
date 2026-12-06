@@ -23,14 +23,6 @@
               "zone": "Africa/Accra"
             },
             {
-              "name": "Los Angeles",
-              "zone": "America/Los_Angeles"
-            },
-            {
-              "name": "New York",
-              "zone": "America/New_York"
-            },
-            {
               "name": "Toronto",
               "zone": "America/Toronto",
               "lat": 43.70643,
@@ -51,6 +43,7 @@
           "id": "omarchy.menu"
         },
         {
+          "id": "tornikegomareli.spaces",
           "activeStyle": "accent",
           "density": "normal",
           "dimUnfocused": true,
@@ -60,18 +53,21 @@
           "holdSuperNumbers": true,
           "iconSize": 16,
           "iconStyle": "color",
-          "id": "tornikegomareli.spaces",
           "labelStyle": "number",
           "pillBackground": false,
           "settingsButton": "never",
           "showApps": "all",
           "titleLength": 32,
-          "tooltips": true
+          "tooltips": true,
+          "showIcons": true
         }
       ],
       "right": [
         {
           "id": "omarchy.tray"
+        },
+        {
+          "id": "io.github.shubham-0-0-7.cloudflare-warp"
         },
         {
           "id": "flux"
@@ -83,7 +79,8 @@
           "id": "juancasanueva.system-monitor"
         },
         {
-          "id": "omarcraft.productivity"
+          "id": "omarcraft.productivity",
+          "openCategories": ""
         },
         {
           "id": "omarchy.agents"
@@ -93,6 +90,9 @@
         },
         {
           "id": "omarchy.network"
+        },
+        {
+          "id": "omarchy.mv7plus"
         },
         {
           "id": "omarchy.audio"
@@ -111,8 +111,8 @@
     "transparent": false
   },
   "dock": {
-    "autohide": false,
-    "position": "bottom"
+    "position": "bottom",
+    "visibility": "hidden"
   },
   "idle": {
     "lock": 0,
