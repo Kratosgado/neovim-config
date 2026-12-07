@@ -1,0 +1,1 @@
+{"success":true,"errors":[],"result":{"id":"tagstaging","name":"api-gateway-staging","previews_base_config":{"observability":{"enabled":true},"env":{"APP_ENV":{"type":"plain_text","text":"preview"},"DB_URL":{"type":"secret_text"}}}}}

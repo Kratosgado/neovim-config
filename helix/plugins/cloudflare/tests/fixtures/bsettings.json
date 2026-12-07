@@ -1,0 +1,1 @@
+{"success":true,"errors":[],"result":{"script_tag":"tagstaging","previews_enabled":true,"git_repository":{"branch":"prod"},"production_settings":{"build_command":"bun run build","deploy_command":"npx wrangler deploy"},"previews_base_config":{"build_command":"bun run build","deploy_command":"npx wrangler preview","root_directory":"/","environment_variables":{}}}}

@@ -1,0 +1,1 @@
+{"success":true,"errors":[],"result":{"preview_id":"pv1","branch":"dev","auto_build":true,"auto_delete":true,"settings":{"build_command":"bun run migrate && bun run build","deploy_command":"npx wrangler preview","root_directory":"/","environment_variables":{"DATABASE_URL":{"value":null,"is_secret":true},"NODE_ENV":{"value":"development","is_secret":false}}}}}

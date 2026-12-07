@@ -1,0 +1,2 @@
+{"success":true,"errors":[],"result":{"compatibility_date":"2024-05-01","compatibility_flags":["nodejs_compat"],"usage_model":"standard","placement":{"mode":"smart"},"observability":{"enabled":true,"head_sampling_rate":1},"logpush":false,
+ "bindings":[{"type":"plain_text","name":"API_URL","text":"https://api.example.com"},{"type":"json","name":"LIMITS","json":{"rpm":60}},{"type":"secret_text","name":"DB_URL"},{"type":"kv_namespace","name":"CACHE","namespace_id":"ns1"},{"type":"d1","name":"DB","id":"d1-uuid"}]}}

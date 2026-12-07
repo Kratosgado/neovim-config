@@ -1,0 +1,1 @@
+{"success":true,"errors":[],"result":[{"id":"r1","type":"A","name":"example.com","content":"192.0.2.1","proxied":true,"ttl":1},{"id":"r2","type":"CNAME","name":"www.example.com","content":"example.com","proxied":false,"ttl":300}]}

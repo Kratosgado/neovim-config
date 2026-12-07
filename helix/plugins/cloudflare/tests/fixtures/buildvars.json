@@ -1,0 +1,1 @@
+{"success":true,"errors":[],"result":{"NODE_ENV":{"created_on":"2024-01-01T00:00:00Z","is_secret":false,"value":"development"},"SENTRY_TOKEN":{"created_on":"2024-01-01T00:00:00Z","is_secret":true,"value":null}}}

@@ -1,0 +1,5 @@
+{"success":true,"errors":[],"result":{"name":"site","subdomain":"site.pages.dev","production_branch":"main","source":{"type":"github"},
+ "build_config":{"build_command":"npm run build","destination_dir":"dist","root_dir":"","web_analytics_tag":"abc"},
+ "deployment_configs":{
+  "production":{"compatibility_date":"2024-04-01","compatibility_flags":[],"env_vars":{"API_URL":{"type":"plain_text","value":"https://api.example.com"},"STRIPE_KEY":{"type":"secret_text","value":""}},"kv_namespaces":{"CACHE":{"namespace_id":"ns1"}}},
+  "preview":{"compatibility_date":"2024-04-01","env_vars":{"API_URL":{"type":"plain_text","value":"https://staging.example.com"}}}}}}

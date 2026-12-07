@@ -1,0 +1,1 @@
+{"success":true,"errors":[],"result":[{"name":"site","subdomain":"site.pages.dev","latest_deployment":{"created_on":"2024-05-10T09:00:00Z","latest_stage":{"name":"deploy","status":"success"}}},{"name":"docs","subdomain":"docs.pages.dev","latest_deployment":{"created_on":"2024-05-10T11:50:00Z","latest_stage":{"name":"build","status":"failure"}}}]}

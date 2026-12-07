@@ -1,0 +1,1 @@
+{"success":true,"errors":[],"result":[{"id":"z1","name":"example.com","status":"active","plan":{"name":"Free Website"}},{"id":"z2","name":"new.dev","status":"pending","plan":{"name":"Free Website"}}],"result_info":{"page":1,"per_page":50,"count":2,"total_count":60}}

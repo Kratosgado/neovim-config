@@ -1,0 +1,3 @@
+{"success":true,"errors":[],"result":[
+ {"trigger_uuid":"t-prod","trigger_name":"Deploy default","branch_includes":["main"],"branch_excludes":[],"build_command":"pnpm build","deploy_command":"npx wrangler deploy","root_directory":"/","path_includes":["*"],"path_excludes":[],"repo_connection":{"provider_account_name":"kratos","repo_name":"evite"}},
+ {"trigger_uuid":"t-dev","trigger_name":"Branch builds","branch_includes":["dev"],"branch_excludes":["main"],"build_command":"pnpm build","deploy_command":"npx wrangler versions upload","root_directory":"/","path_includes":["*"],"path_excludes":[],"repo_connection":{"provider_account_name":"kratos","repo_name":"evite"}}]}

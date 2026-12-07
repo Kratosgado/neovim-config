@@ -1,0 +1,6 @@
+{"success":true,"errors":[],"result":[
+ {"id":"g1","name":"Workers Scripts Read","scopes":["com.cloudflare.api.account"]},
+ {"id":"g4","name":"Workers Scripts Write","scopes":["com.cloudflare.api.account"]},
+ {"id":"g3","name":"DNS Read","scopes":["com.cloudflare.api.account.zone"]},
+ {"id":"g5","name":"DNS Write","scopes":["com.cloudflare.api.account.zone"]},
+ {"id":"g6","name":"API Tokens Write","scopes":["com.cloudflare.api.user"]}]}

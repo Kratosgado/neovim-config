@@ -1,0 +1,1 @@
+{"success":true,"errors":[],"result":{"id":"dep1","compatibility_date":"2024-05-01","env":{"APP_ENV":{"type":"plain_text","text":"dev"},"DB_URL":{"type":"secret_text"},"ASSETS":{"type":"assets"},"CACHE":{"type":"kv_namespace","namespace_id":"ns-dev"}}}}

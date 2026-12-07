@@ -113,6 +113,12 @@
 ;; gcloud CLI. Every other key is inside the panel (? lists them). See plugins/gcp/README.md.
 (lazy-require "plugins/gcp/gcp.scm" gcp-toggle gcp-configure!)
 
+;; cloudflare: a Cloudflare panel on the right (<space>oc): API tokens, Workers and Pages config
+;; per environment (variables, secrets, settings), KV, R2, D1, zones and DNS, tunnels and
+;; accounts, through the Cloudflare API with an API token (CLOUDFLARE_API_TOKEN). Every other key
+;; is inside the panel (? lists them). See plugins/cloudflare/README.md.
+(lazy-require "plugins/cloudflare/cloudflare.scm" cf-toggle cf-configure!)
+
 
 ;; Keybindings. They live here, after the plugins are required, so the key menu shows each
 ;; command's doc (helix.scm runs before the plugins exist and would show "Undocumented").
@@ -241,6 +247,6 @@
                              (f ":gh-actions-refresh")
                              (c ":gh-actions-close"))))))
 
-;; gcp (plugins/gcp): <leader>og toggles the panel on the right. The panel reads its own keys,
-;; see plugins/gcp/keys.scm.
-(keymap (global) (normal (space (o (g ":gcp-toggle")))))
+;; gcp (plugins/gcp): <leader>og, and cloudflare (plugins/cloudflare): <leader>oc, toggle their
+;; panels on the right. Each panel reads its own keys, see its keys.scm.
+(keymap (global) (normal (space (o (g ":gcp-toggle") (c ":cf-toggle")))))
