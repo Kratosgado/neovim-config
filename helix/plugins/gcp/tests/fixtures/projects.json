@@ -1,0 +1,3 @@
+[{"projectId": "my-proj", "name": "My Project", "lifecycleState": "ACTIVE"},
+ {"projectId": "old-proj", "name": "Old", "lifecycleState": "DELETE_REQUESTED"},
+ {"projectId": "other-proj", "name": "Other", "lifecycleState": "ACTIVE"}]

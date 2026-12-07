@@ -1,0 +1,6 @@
+[{"name": "projects/123/locations/global/keys/0a1b2c3d-1111", "uid": "0a1b2c3d-1111", "displayName": "Maps (web)", "createTime": "2024-05-07T12:00:00.000Z",
+  "restrictions": {"browserKeyRestrictions": {"allowedReferrers": ["https://example.com/*", "https://www.example.com/*"]},
+                   "apiTargets": [{"service": "maps-backend.googleapis.com"}, {"service": "places.googleapis.com", "methods": ["Get*", "List*"]}]}},
+ {"name": "projects/123/locations/global/keys/9f9f-2222", "uid": "9f9f-2222", "displayName": "", "createTime": "2024-05-10T11:00:00Z"},
+ {"name": "projects/123/locations/global/keys/7777-3333", "uid": "7777-3333", "displayName": "Android",
+  "restrictions": {"androidKeyRestrictions": {"allowedApplications": [{"sha1Fingerprint": "DA:39", "packageName": "com.example.app"}]}}}]

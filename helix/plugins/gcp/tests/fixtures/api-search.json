@@ -1,0 +1,2 @@
+[{"config": {"name": "translate.googleapis.com", "title": "Cloud Translation API"}, "name": "projects/123/services/translate.googleapis.com", "state": "DISABLED"},
+ {"config": {"name": "run.googleapis.com", "title": "Cloud Run Admin API"}, "name": "projects/123/services/run.googleapis.com", "state": "ENABLED"}]

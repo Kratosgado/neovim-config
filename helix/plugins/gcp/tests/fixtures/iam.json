@@ -1,0 +1,4 @@
+{"bindings": [{"role": "roles/run.admin", "members": ["serviceAccount:deployer@my-proj.iam.gserviceaccount.com", "user:dev@example.com"]},
+              {"role": "roles/iam.serviceAccountUser", "members": ["serviceAccount:deployer@my-proj.iam.gserviceaccount.com"]},
+              {"role": "roles/owner", "members": ["user:dev@example.com"]}],
+ "etag": "BwX=", "version": 1}

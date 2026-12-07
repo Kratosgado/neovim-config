@@ -1,0 +1,6 @@
+[
+ {"metadata": {"name": "api", "labels": {"cloud.googleapis.com/location": "europe-west1"}},
+  "status": {"url": "https://api-abc-ew.a.run.app", "conditions": [{"type": "Ready", "status": "True"}]}},
+ {"metadata": {"name": "worker", "labels": {"cloud.googleapis.com/location": "us-central1"}},
+  "status": {"conditions": [{"type": "RoutesReady", "status": "True"}, {"type": "Ready", "status": "False"}]}}
+]

@@ -108,6 +108,12 @@
   gh-actions-toggle gh-actions-open gh-actions-close gh-actions-refresh gh-actions-runs gh-actions-logs gh-actions-dispatch gh-actions-secrets gh-actions-variables gh-actions-rerun gh-actions-configure!)
 
 
+;; gcp: a Google Cloud panel on the right (<space>og): APIs & services, API keys, service accounts
+;; (keys, roles), secrets and resources of the active project, plus project switching, through the
+;; gcloud CLI. Every other key is inside the panel (? lists them). See plugins/gcp/README.md.
+(lazy-require "plugins/gcp/gcp.scm" gcp-toggle gcp-configure!)
+
+
 ;; Keybindings. They live here, after the plugins are required, so the key menu shows each
 ;; command's doc (helix.scm runs before the plugins exist and would show "Undocumented").
 (require "helix/keymaps.scm")
@@ -234,3 +240,7 @@
                              (o ":gh-actions-open")
                              (f ":gh-actions-refresh")
                              (c ":gh-actions-close"))))))
+
+;; gcp (plugins/gcp): <leader>og toggles the panel on the right. The panel reads its own keys,
+;; see plugins/gcp/keys.scm.
+(keymap (global) (normal (space (o (g ":gcp-toggle")))))
