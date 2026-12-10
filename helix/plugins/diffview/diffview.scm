@@ -71,6 +71,7 @@
 (define (panel-open!)
   (unless (unbox *open?*)
     (set-box! *open?* #t)
+    (ensure-polling!)
     (set-box! *mode* 'files)
     (set-clip! (unbox *width*))
     (push-component! (new-component! COMPONENT-NAME
@@ -90,6 +91,26 @@
     (set-clip! 0)))
 
 (set-box! *on-close* panel-close!)
+
+;; While the panel is open, read the status every 2 s so conflicts made outside Helix (git merge,
+;; rebase or stash pop in a terminal) show up, and saving a file refreshes it at once. A poll is
+;; skipped while a louder refresh is still running, so it never supersedes one that has a callback.
+(define POLL-MS 2000)
+(define *polling?* #f)
+
+(define (poll!)
+  (if (unbox *open?*)
+      (begin
+        (unless (unbox *loading?*) (refresh-quiet!))
+        (enqueue-thread-local-callback-with-delay POLL-MS poll!))
+      (set! *polling?* #f)))
+
+(define (ensure-polling!)
+  (unless *polling?*
+    (set! *polling?* #t)
+    (enqueue-thread-local-callback-with-delay POLL-MS poll!)))
+
+(register-hook 'document-saved (lambda (_doc) (when (and (unbox *open?*) (not (unbox *loading?*))) (refresh-quiet!))))
 
 ;; Put the cursor on the first conflicted file, when there is one.
 (define (reveal-conflict!)

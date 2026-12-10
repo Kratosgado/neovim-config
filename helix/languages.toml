@@ -5,7 +5,7 @@
 # ---------------------------------------------------------------- servers
 
 [language-server.vtsls]
-command = "/home/kratosgado/.local/share/nvim/mason/bin/vtsls"
+command = "vtsls"
 args = ["--stdio"]
 
 [language-server.vtsls.config.vtsls]
@@ -45,7 +45,7 @@ args = [
 required-root-patterns = ["angular.json", "project.json"]
 
 [language-server.eslint]
-command = "/home/kratosgado/.local/share/nvim/mason/bin/vscode-eslint-language-server"
+command = "vscode-eslint-language-server"
 args = ["--stdio"]
 required-root-patterns = [
   "eslint.config.*", ".eslintrc", ".eslintrc.*",
@@ -62,7 +62,7 @@ workingDirectory = { mode = "auto" }
 codeAction = { disableRuleComment = { enable = true, location = "separateLine" }, showDocumentation = { enable = true } }
 
 [language-server.biome]
-command = "/home/kratosgado/.local/share/nvim/mason/bin/biome"
+command = "biome"
 args = ["lsp-proxy"]
 required-root-patterns = ["biome.json", "biome.jsonc"]
 
@@ -76,7 +76,6 @@ command = "/home/kratosgado/.local/share/nvim/mason/bin/svelteserver"
 args = ["--stdio"]
 
 [language-server.vscode-json-language-server]
-command = "/home/kratosgado/.local/share/nvim/mason/bin/vscode-json-language-server"
 args = ["--stdio"]
 config = { provideFormatter = true, json = { validate = { enable = true } } }
 
@@ -152,62 +151,56 @@ command = "/home/kratosgado/.local/share/nvim/mason/bin/neocmakelsp"
 args = ["stdio"]
 
 # ---------------------------------------------------------------- languages
-# Formatting: prettier (LazyVim prettier extra), stylua for Lua. Languages with the biome
 # server use bin/hx-format-js: biome when the project has a biome config, else prettier.
 
 [[language]]
 name = "typescript"
 indent = { tab-width = 2, unit = "  " }
-language-servers = ["vtsls", "angular", "eslint", "biome", "tailwindcss-ls"]
+language-servers = ["vtsls", "angular",  "biome", "tailwindcss-ls"]
 formatter = { command = "/home/kratosgado/.config/helix/bin/hx-format-js", args = ["%{buffer_name}"] }
 
 [[language]]
 name = "javascript"
 indent = { tab-width = 2, unit = "  " }
-language-servers = ["vtsls", "eslint", "biome", "tailwindcss-ls"]
+language-servers = ["vtsls",  "biome", "tailwindcss-ls"]
 formatter = { command = "/home/kratosgado/.config/helix/bin/hx-format-js", args = ["%{buffer_name}"] }
 
 [[language]]
 name = "tsx"
 indent = { tab-width = 2, unit = "  " }
-language-servers = ["vtsls", "eslint", "biome", "tailwindcss-ls"]
+language-servers = ["vtsls",  "biome", "tailwindcss-ls"]
 formatter = { command = "/home/kratosgado/.config/helix/bin/hx-format-js", args = ["%{buffer_name}"] }
 
 [[language]]
 name = "jsx"
 indent = { tab-width = 2, unit = "  " }
-language-servers = ["vtsls", "eslint", "biome", "tailwindcss-ls"]
+language-servers = ["vtsls",  "biome", "tailwindcss-ls"]
 formatter = { command = "/home/kratosgado/.config/helix/bin/hx-format-js", args = ["%{buffer_name}"] }
 
 [[language]]
 name = "vue"
 indent = { tab-width = 2, unit = "  " }
-language-servers = ["vue-language-server", "vtsls", "eslint", "tailwindcss-ls"]
-formatter = { command = "/home/kratosgado/.local/share/nvim/mason/bin/prettier", args = ["--stdin-filepath", "%{buffer_name}"] }
+language-servers = ["vue-language-server", "vtsls",  "tailwindcss-ls"]
 
 [[language]]
 name = "svelte"
 indent = { tab-width = 2, unit = "  " }
-language-servers = ["svelteserver", "eslint", "tailwindcss-ls"]
-formatter = { command = "/home/kratosgado/.local/share/nvim/mason/bin/prettier", args = ["--stdin-filepath", "%{buffer_name}"] }
+language-servers = ["svelteserver",  "tailwindcss-ls"]
 
 [[language]]
 name = "html"
 indent = { tab-width = 2, unit = "  " }
 language-servers = ["angular", "tailwindcss-ls"]
-formatter = { command = "/home/kratosgado/.local/share/nvim/mason/bin/prettier", args = ["--stdin-filepath", "%{buffer_name}"] }
 
 [[language]]
 name = "css"
 indent = { tab-width = 2, unit = "  " }
 language-servers = ["tailwindcss-ls"]
-formatter = { command = "/home/kratosgado/.local/share/nvim/mason/bin/prettier", args = ["--stdin-filepath", "%{buffer_name}"] }
 
 [[language]]
 name = "scss"
 indent = { tab-width = 2, unit = "  " }
 language-servers = ["tailwindcss-ls"]
-formatter = { command = "/home/kratosgado/.local/share/nvim/mason/bin/prettier", args = ["--stdin-filepath", "%{buffer_name}"] }
 
 [[language]]
 name = "json"
@@ -225,13 +218,11 @@ formatter = { command = "/home/kratosgado/.config/helix/bin/hx-format-js", args 
 name = "yaml"
 indent = { tab-width = 2, unit = "  " }
 language-servers = ["yaml-language-server"]
-formatter = { command = "/home/kratosgado/.local/share/nvim/mason/bin/prettier", args = ["--stdin-filepath", "%{buffer_name}"] }
 
 [[language]]
 name = "markdown"
 indent = { tab-width = 2, unit = "  " }
 language-servers = ["marksman"]
-formatter = { command = "/home/kratosgado/.local/share/nvim/mason/bin/prettier", args = ["--stdin-filepath", "%{buffer_name}"] }
 
 [[language]]
 name = "toml"

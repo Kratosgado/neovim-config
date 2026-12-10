@@ -17,6 +17,7 @@
          current-row
          message!
          refresh!
+         refresh-quiet!
          row-entries
          abs-path
          stage-rows!
@@ -85,19 +86,25 @@
 ;;; --- status ----------------------------------------------------------------------------
 
 ;; Read the repository's status again. `then` runs once the entries are in.
-(define (refresh! then)
+(define (refresh! then) (refresh-status! then #t))
+
+;; The same, without the "loading…" header or error messages: for the background poll.
+(define (refresh-quiet!) (refresh-status! #f #f))
+
+(define (refresh-status! then loud?)
   (let ([g (+ 1 (unbox *gen*))]
         [dir (current-dir)])
     (set-box! *gen* g)
-    (set-box! *loading?* #t)
+    (when loud? (set-box! *loading?* #t))
     (git-async dir '("rev-parse" "--show-toplevel") #f
                (lambda (res)
                  (cond
                    [(not (equal? g (unbox *gen*))) void]
                    [(not (car res))
                     (set-box! *loading?* #f)
-                    (set-box! *entries* '())
-                    (message! 'error "diffview: not inside a git repository")
+                    (when loud?
+                      (set-box! *entries* '())
+                      (message! 'error "diffview: not inside a git repository"))
                     (helix.redraw)]
                    [else
                     (let ([root (trim (cdr res))])
@@ -109,7 +116,8 @@
                                      (when (car st)
                                        (set-box! *entries* (parse-status (cdr st)))
                                        (set-box! *branch* (parse-branch (cdr st))))
-                                     (unless (car st) (message! 'error (string-append "diffview: " (first-line (cdr st)))))
+                                     (when (and loud? (not (car st)))
+                                       (message! 'error (string-append "diffview: " (first-line (cdr st)))))
                                      (set-box! *cursor* (max 0 (min (unbox *cursor*) (- (length (visible-rows)) 1))))
                                      (when then (then))
                                      (helix.redraw)))))])))))
