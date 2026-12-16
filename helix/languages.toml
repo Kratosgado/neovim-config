@@ -4,45 +4,10 @@
 
 # ---------------------------------------------------------------- servers
 
-[language-server.vtsls]
-command = "vtsls"
-args = ["--stdio"]
+[language-server.tsrs]
+command = "tsrs"
+args = ["--lsp", "--stdio"]
 
-[language-server.vtsls.config.vtsls]
-autoUseWorkspaceTsdk = true
-enableMoveToFileCodeAction = true
-
-[language-server.vtsls.config.vtsls.experimental.completion]
-enableServerSideFuzzyMatch = true
-
-# Vue support inside vtsls, like lua/plugins/vue.lua
-[[language-server.vtsls.config.vtsls.tsserver.globalPlugins]]
-name = "@vue/typescript-plugin"
-location = "/home/kratosgado/.local/share/nvim/mason/packages/vue-language-server/node_modules/@vue/language-server"
-languages = ["vue"]
-configNamespace = "typescript"
-enableForWorkspaceTypeScriptVersions = true
-
-[language-server.vtsls.config.typescript.inlayHints]
-enumMemberValues.enabled = true
-functionLikeReturnTypes.enabled = true
-parameterNames.enabled = "literals"
-parameterTypes.enabled = true
-propertyDeclarationTypes.enabled = true
-variableTypes.enabled = false
-
-[language-server.vue-language-server]
-command = "/home/kratosgado/.local/share/nvim/mason/bin/vue-language-server"
-args = ["--stdio"]
-
-[language-server.angular]
-command = "/home/kratosgado/.local/share/nvim/mason/bin/ngserver"
-args = [
-  "--stdio",
-  "--tsProbeLocations", "node_modules",
-  "--ngProbeLocations", "/home/kratosgado/.local/share/nvim/mason/packages/angular-language-server/node_modules",
-]
-required-root-patterns = ["angular.json", "project.json"]
 
 [language-server.eslint]
 command = "vscode-eslint-language-server"
@@ -67,12 +32,12 @@ args = ["lsp-proxy"]
 required-root-patterns = ["biome.json", "biome.jsonc"]
 
 [language-server.tailwindcss-ls]
-command = "/home/kratosgado/.local/share/nvim/mason/bin/tailwindcss-language-server"
+command = "tailwindcss-language-server"
 args = ["--stdio"]
 required-root-patterns = ["tailwind.config.*", "postcss.config.*", "package.json"]
 
 [language-server.svelteserver]
-command = "/home/kratosgado/.local/share/nvim/mason/bin/svelteserver"
+command = "svelteserver"
 args = ["--stdio"]
 
 [language-server.vscode-json-language-server]
@@ -92,23 +57,23 @@ url = "file:///home/kratosgado/.config/helix/plugins/multiroot/schemas/workspace
 description = "multiroot workspace file"
 
 [language-server.yaml-language-server]
-command = "/home/kratosgado/.local/share/nvim/mason/bin/yaml-language-server"
+command = "yaml-language-server"
 args = ["--stdio"]
 
 [language-server.taplo]
-command = "/home/kratosgado/.local/share/nvim/mason/bin/taplo"
+command = "taplo"
 args = ["lsp", "stdio"]
 
 [language-server.marksman]
-command = "/home/kratosgado/.local/share/nvim/mason/bin/marksman"
+command = "marksman"
 args = ["server"]
 
 [language-server.pyright]
-command = "/home/kratosgado/.local/share/nvim/mason/bin/pyright-langserver"
+command = "pyright-langserver"
 args = ["--stdio"]
 
 [language-server.gopls]
-command = "/home/kratosgado/.local/share/nvim/mason/bin/gopls"
+command = "gopls"
 
 [language-server.gopls.config]
 gofumpt = true
@@ -117,32 +82,21 @@ completeUnimported = true
 staticcheck = true
 hints = { assignVariableTypes = true, compositeLiteralFields = true, compositeLiteralTypes = true, constantValues = true, functionTypeParameters = true, parameterNames = true, rangeVariableTypes = true }
 
-[language-server.jdtls]
-command = "/home/kratosgado/.local/share/nvim/mason/bin/jdtls"
-
 # kotlin-lsp (JetBrains), as started by kotlin.nvim
 [language-server.kotlin-lsp]
 command = "/home/kratosgado/.local/share/nvim/mason/bin/intellij-server"
 args = ["--stdio"]
 
-[language-server.phpactor]
-command = "/home/kratosgado/.local/share/nvim/mason/bin/phpactor"
-args = ["language-server"]
-
 [language-server.prisma-language-server]
 command = "/home/kratosgado/.local/share/nvim/mason/bin/prisma-language-server"
 args = ["--stdio"]
 
-[language-server.solidity-ls]
-command = "/home/kratosgado/.local/share/nvim/mason/bin/solidity-ls"
-args = ["--stdio"]
-config = { solidity = { compileUsingRemoteVersion = "v0.8.26+commit.8a97fa7a" } }
 
 [language-server.sqls]
-command = "/home/kratosgado/.local/share/nvim/mason/bin/sqls"
+command = "sqls"
 
 [language-server.lua-language-server]
-command = "/home/kratosgado/.local/share/nvim/mason/bin/lua-language-server"
+command = "lua-language-server"
 
 [language-server.lua-language-server.config.Lua]
 workspace = { checkThirdParty = false }
@@ -151,15 +105,15 @@ completion = { callSnippet = "Replace" }
 hint = { enable = true, setType = false, paramType = true, arrayIndex = "Disable" }
 
 [language-server.docker-langserver]
-command = "/home/kratosgado/.local/share/nvim/mason/bin/docker-langserver"
+command = "docker-langserver"
 args = ["--stdio"]
 
 [language-server.docker-compose-langserver]
-command = "/home/kratosgado/.local/share/nvim/mason/bin/docker-compose-langserver"
+command = "docker-compose-langserver"
 args = ["--stdio"]
 
 [language-server.neocmakelsp]
-command = "/home/kratosgado/.local/share/nvim/mason/bin/neocmakelsp"
+command = "neocmakelsp"
 args = ["stdio"]
 
 # ---------------------------------------------------------------- languages
@@ -168,31 +122,31 @@ args = ["stdio"]
 [[language]]
 name = "typescript"
 indent = { tab-width = 2, unit = "  " }
-language-servers = ["vtsls", "angular",  "biome", "tailwindcss-ls"]
+language-servers = ["tsrs", "angular", "biome", "tailwindcss-ls"]
 formatter = { command = "/home/kratosgado/.config/helix/bin/hx-format-js", args = ["%{buffer_name}"] }
 
 [[language]]
 name = "javascript"
 indent = { tab-width = 2, unit = "  " }
-language-servers = ["vtsls",  "biome", "tailwindcss-ls"]
+language-servers = ["tsrs", "biome", "tailwindcss-ls"]
 formatter = { command = "/home/kratosgado/.config/helix/bin/hx-format-js", args = ["%{buffer_name}"] }
 
 [[language]]
 name = "tsx"
 indent = { tab-width = 2, unit = "  " }
-language-servers = ["vtsls",  "biome", "tailwindcss-ls"]
+language-servers = ["tsrs", "biome", "tailwindcss-ls"]
 formatter = { command = "/home/kratosgado/.config/helix/bin/hx-format-js", args = ["%{buffer_name}"] }
 
 [[language]]
 name = "jsx"
 indent = { tab-width = 2, unit = "  " }
-language-servers = ["vtsls",  "biome", "tailwindcss-ls"]
+language-servers = ["tsrs", "biome", "tailwindcss-ls"]
 formatter = { command = "/home/kratosgado/.config/helix/bin/hx-format-js", args = ["%{buffer_name}"] }
 
 [[language]]
 name = "vue"
 indent = { tab-width = 2, unit = "  " }
-language-servers = ["vue-language-server", "vtsls",  "tailwindcss-ls"]
+language-servers = ["tsrs", "tailwindcss-ls"]
 
 [[language]]
 name = "svelte"
