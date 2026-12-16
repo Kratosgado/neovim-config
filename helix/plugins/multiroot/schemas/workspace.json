@@ -1,0 +1,354 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/multiroot.nvim/schemas/workspace.json",
+  "title": "multiroot workspace (Neovim and Helix)",
+  "description": "Multi-root workspace declaration shared by multiroot.nvim and multiroot.hx",
+  "type": "object",
+  "required": [
+    "folders"
+  ],
+  "additionalProperties": false,
+  "definitions": {
+    "hookList": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "string",
+            "minLength": 1,
+            "description": "Shell command, run in the first workspace folder."
+          },
+          {
+            "type": "object",
+            "required": [
+              "cmd"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "cmd": {
+                "type": "string",
+                "description": "Shell command to run.",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string",
+                "description": "Label used in notifications instead of the raw cmd."
+              },
+              "folder": {
+                "type": "string",
+                "description": "Folder basename or absolute path to run in. Defaults to the first workspace folder."
+              },
+              "env": {
+                "type": "string",
+                "description": "Name of an env profile from `envs` to layer onto the command."
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Human-readable workspace name. Used for session filename and statusline. Defaults to the workspace file's basename without extension.",
+      "minLength": 1
+    },
+    "folders": {
+      "type": "array",
+      "description": "List of root folders (absolute paths or paths with ~). Neovim cd's into the first folder on open; all folders are added as LSP workspace roots.",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "terminals": {
+      "type": "array",
+      "description": "Long-running named terminals. Re-launching focuses the existing buffer.",
+      "items": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Unique identifier for :WorkspaceTermRun and buffer reuse.",
+            "minLength": 1
+          },
+          "folder": {
+            "type": "string",
+            "description": "Folder basename (matched against `folders`) or absolute path. Defaults to the first workspace folder."
+          },
+          "cmd": {
+            "type": "string",
+            "description": "Shell command to run. Omit for a plain interactive shell."
+          },
+          "env": {
+            "type": "string",
+            "description": "Name of an env profile from `envs` to layer onto the spawned process."
+          },
+          "position": {
+            "type": "string",
+            "description": "Passed to the terminal backend (snacks.terminal). Common values: bottom, float, right.",
+            "enum": [
+              "bottom",
+              "top",
+              "left",
+              "right",
+              "float"
+            ]
+          },
+          "autostart": {
+            "type": "boolean",
+            "description": "Launch this terminal automatically when the workspace opens.",
+            "default": false
+          }
+        }
+      }
+    },
+    "tasks": {
+      "type": "array",
+      "description": "One-shot commands. Each run opens a fresh terminal split; no autostart, no reuse.",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "cmd"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Task identifier for :WorkspaceTask.",
+            "minLength": 1
+          },
+          "cmd": {
+            "type": "string",
+            "description": "Shell command to run.",
+            "minLength": 1
+          },
+          "description": {
+            "type": "string",
+            "description": "Human-readable summary shown in the :WorkspaceTask picker instead of the raw cmd. Also shown by :WorkspaceTaskList."
+          },
+          "folder": {
+            "type": "string",
+            "description": "Folder basename or absolute path. Defaults to the first workspace folder."
+          },
+          "env": {
+            "type": "string",
+            "description": "Name of an env profile from `envs` to layer onto the spawned process."
+          },
+          "position": {
+            "type": "string",
+            "description": "Passed to the terminal backend (snacks.terminal).",
+            "enum": [
+              "bottom",
+              "top",
+              "left",
+              "right",
+              "float"
+            ]
+          },
+          "interactive": {
+            "type": "boolean",
+            "description": "Keep the terminal open for input after the command exits (snacks backend only).",
+            "default": false
+          }
+        }
+      }
+    },
+    "stacks": {
+      "type": "array",
+      "description": "Named groups of tasks launched together. Choose a layout (tabs, columns, or grid) to arrange the resulting terminals.",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "tasks"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Stack identifier for :WorkspaceStack.",
+            "minLength": 1
+          },
+          "tasks": {
+            "type": "array",
+            "description": "Ordered list of task names (must exist in the `tasks` array of this file) to launch as part of the stack.",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "layout": {
+            "type": "string",
+            "description": "How to arrange the terminal windows.\n- tabs (default): one tab per task, navigate with gt/gT\n- columns: all tasks side-by-side in a single tab\n- grid: tasks in pairs per tab (two columns per page)",
+            "enum": [
+              "tabs",
+              "columns",
+              "grid"
+            ],
+            "default": "tabs"
+          },
+          "description": {
+            "type": "string",
+            "description": "Human-readable summary shown in the :WorkspaceStack picker."
+          }
+        }
+      }
+    },
+    "commands": {
+      "type": "array",
+      "description": "Per-project Ex commands registered on open, deleted on close. Actions can run a task, run a stack, or evaluate Lua. Same trust model as :h exrc. In Helix, run them with :workspace-cmd <name>.",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "action"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The Ex command name (e.g. \"AcmeDeploy\"). Must start with an uppercase letter — see :h user-commands.",
+            "pattern": "^[A-Z][A-Za-z0-9]*$",
+            "minLength": 1
+          },
+          "action": {
+            "type": "string",
+            "description": "What the command does. One of:\n- task:<name>   run a task from this workspace\n- stack:<name>  run a stack from this workspace\n- term:<name>   open a named terminal (Helix only)\n- lua:<code>    evaluate Lua (Neovim only)\n- scm:<code>    evaluate Steel code (Helix only)",
+            "pattern": "^(task|stack|term|lua|scm):.+",
+            "minLength": 1
+          },
+          "desc": {
+            "type": "string",
+            "description": "Description shown by :command and which-key."
+          }
+        }
+      }
+    },
+    "env": {
+      "type": "object",
+      "description": "Always-on environment variables applied to vim.env when the workspace opens. Previous values are restored on close. Inherited by every terminal and task.",
+      "additionalProperties": {
+        "type": [
+          "string",
+          "number",
+          "boolean"
+        ]
+      }
+    },
+    "envs": {
+      "type": "object",
+      "description": "Named env profiles. Reference from a terminal or task via \"env\": \"<name>\". Only the referenced profile's vars flow into that child process; Neovim's own vim.env stays on `env`.",
+      "additionalProperties": {
+        "type": "object",
+        "description": "One env profile.",
+        "additionalProperties": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        }
+      }
+    },
+    "hooks": {
+      "type": "object",
+      "description": "Shell commands run automatically around the workspace lifecycle. Each list runs in order; a failing command is reported and the rest still run. Executes arbitrary shell commands, same trust model as :h exrc. Disable via opts.hooks.enabled = false.",
+      "additionalProperties": false,
+      "properties": {
+        "on_open": {
+          "description": "Run in the background when the workspace opens (including at startup with auto_load). Not re-run by :WorkspaceReload.",
+          "$ref": "#/definitions/hookList"
+        },
+        "on_close": {
+          "description": "Run to completion when the workspace closes, is switched away from, or Neovim exits. Not re-run by :WorkspaceReload. Each command is killed after opts.hooks.timeout (default 30s).",
+          "$ref": "#/definitions/hookList"
+        }
+      }
+    },
+    "keymaps": {
+      "type": "array",
+      "description": "Workspace-specific keymaps. Registered on open, removed on close. Executes arbitrary Ex commands — same trust model as :h exrc. Disable via opts.workspace_keymaps.enabled = false. In Helix, lhs is translated from vim notation (<leader> is space) and an Ex-command rhs becomes the matching :workspace-* command.",
+      "items": {
+        "type": "object",
+        "required": [
+          "lhs",
+          "rhs"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "lhs": {
+            "type": "string",
+            "description": "Key sequence (e.g. \"<leader>rt\").",
+            "minLength": 1
+          },
+          "rhs": {
+            "type": "string",
+            "description": "Right-hand side: either a key sequence or a command like \"<cmd>Make test<cr>\".",
+            "minLength": 1
+          },
+          "mode": {
+            "description": "Mode(s) to bind in. Defaults to \"n\".",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          },
+          "desc": {
+            "type": "string",
+            "description": "Description shown in which-key / :map."
+          }
+        }
+      }
+    },
+    "settings": {
+      "type": "object",
+      "description": "Per-workspace settings.",
+      "additionalProperties": false,
+      "properties": {
+        "lsp": {
+          "type": "object",
+          "description": "Per-LSP-server config patch. Keys are server names (lua_ls, pyright, tsserver, ...). Values are merged into vim.lsp.config for that server on open; attached clients are notified via workspace/didChangeConfiguration. Reverted on close. Requires Neovim 0.11+. Helix accepts nvim-lspconfig names or languages.toml names, and `settings` or `config`.",
+          "additionalProperties": {
+            "type": "object",
+            "description": "Patch merged into vim.lsp.config[server_name].",
+            "properties": {
+              "settings": {
+                "type": "object",
+                "description": "Server-specific settings sent via didChangeConfiguration."
+              },
+              "cmd": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "init_options": {
+                "type": "object"
+              },
+              "config": {
+                "type": "object",
+                "description": "Helix: merged into the server's languages.toml `config` (same as `settings`)."
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

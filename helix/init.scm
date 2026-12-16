@@ -29,6 +29,8 @@
   coverage-run coverage-stop coverage-next coverage-prev coverage-load coverage-toggle coverage-clear coverage-summary coverage-configure!)
 ;; Called on every redraw: returns "" until coverage has loaded, instead of loading it.
 (lazy-passive "plugins/coverage/coverage.scm" coverage-statusline "")
+;; Workspace name and the buffer's folder ("demo:backend"), "" until a workspace is open.
+(lazy-passive "plugins/multiroot/multiroot.scm" workspace-statusline "")
 
 ;; moka.hx: statusline on the last screen row (below terminals, like Neovim's global statusline).
 ;; Helix's own statusline row is blanked, so bottom terminals cover it.
@@ -36,7 +38,7 @@
 (moka-configure!
  #:row-offset 1
  #:transparent? #t
- #:sections (list (moka-section (list (moka-segment 'mode) (moka-segment 'file)) #:align 'left #:gap 2)
+ #:sections (list (moka-section (list (moka-segment 'mode) (moka-segment 'file) (moka-segment workspace-statusline)) #:align 'left #:gap 2)
                   (moka-section (list (moka-segment coverage-statusline)
                                       (moka-segment 'git-branch)
                                       (moka-segment 'lsp)
@@ -72,7 +74,10 @@
 ;; multiroot.hx: VSCode-style multi-root workspaces (see plugins/multiroot/README.md).
 ;; Reads .nvim-workspace.json, so the same file works with multiroot.nvim.
 (lazy-require "plugins/multiroot/multiroot.scm"
-  workspace-open workspace-close workspace-reload workspace-edit workspace-create workspace-add-folder workspace-remove-folder workspace-list workspace-recent workspace-detect workspace-folder workspace-files workspace-grep workspace-git workspace-term workspace-term-list workspace-task workspace-task-list workspace-stack workspace-stack-list workspace-save-session workspace-load-session workspace-sync-lsp)
+  workspace-open workspace-close workspace-reload workspace-edit workspace-create workspace-add-folder workspace-remove-folder workspace-list workspace-recent workspace-detect workspace-folder workspace-files workspace-grep workspace-git workspace-term workspace-term-list workspace-task workspace-task-list workspace-stack workspace-stack-list workspace-save-session workspace-load-session workspace-sync-lsp
+  workspace-cmd workspace-cmd-list workspace-prune-recent workspace-configure!)
+;; The JSON schema for .nvim-workspace.json is registered in languages.toml
+;; (vscode-json-language-server.config.json.schemas).
 
 ;; mini-files: port of mini.files (columns, preview, edit-to-manipulate). Bound to <space>e / <space>E
 ;; in config.toml; press g? inside it for keys. See plugins/mini-files/README.md.
@@ -141,6 +146,7 @@
                           (t ":workspace-term")
                           (x ":workspace-task")
                           (s ":workspace-stack")
+                          (p ":workspace-cmd")
                           (e ":workspace-edit")
                           (l ":workspace-reload"))
                        (g (g ":workspace-git") (G ":git-open-here") (o ":mini-diff-toggle"))

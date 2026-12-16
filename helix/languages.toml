@@ -77,7 +77,19 @@ args = ["--stdio"]
 
 [language-server.vscode-json-language-server]
 args = ["--stdio"]
-config = { provideFormatter = true, json = { validate = { enable = true } } }
+
+[language-server.vscode-json-language-server.config]
+provideFormatter = true
+
+[language-server.vscode-json-language-server.config.json]
+validate = { enable = true }
+
+# multiroot workspace schema (plugins/multiroot/schemas/workspace.json): completion and
+# validation in .nvim-workspace.json. TOML cannot expand ~, so the path is absolute.
+[[language-server.vscode-json-language-server.config.json.schemas]]
+fileMatch = [".nvim-workspace.json", "nvim-workspace.json", "**/.nvim-workspace.json"]
+url = "file:///home/kratosgado/.config/helix/plugins/multiroot/schemas/workspace.json"
+description = "multiroot workspace file"
 
 [language-server.yaml-language-server]
 command = "/home/kratosgado/.local/share/nvim/mason/bin/yaml-language-server"

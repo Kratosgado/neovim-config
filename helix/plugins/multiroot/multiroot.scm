@@ -17,6 +17,8 @@
 (require "plugins/multiroot/util.scm")
 (require (only-in "ui-utils.hx/picker.scm" make-picker show-picker!))
 (require "plugins/tmux.scm")
+(require (prefix-in cfg. (only-in "helix/configuration.scm" get-lsp-config set-lsp-config! keybindings)))
+(require (only-in "helix/keymaps.scm" add-global-keybinding deep-copy-global-keybindings))
 
 (#%require-dylib "libsteel_pty" (only-in pty-process-send-command))
 
@@ -42,7 +44,12 @@
          workspace-stack-list
          workspace-save-session
          workspace-load-session
-         workspace-sync-lsp)
+         workspace-sync-lsp
+         workspace-cmd
+         workspace-cmd-list
+         workspace-prune-recent
+         workspace-statusline
+         workspace-configure!)
 
 ;;; --- configuration ---------------------------------------------------------
 
@@ -50,6 +57,23 @@
 (define *hook-timeout* 30) ; seconds, needs `timeout` from coreutils
 (define *max-recent* 30)
 (define *keys* '("name" "folders" "terminals" "tasks" "stacks"))
+;; Follow the current buffer: cd into the workspace folder that owns it (on_buf_enter.lcd).
+(define *auto-cd* #true)
+;; Apply the workspace file's `keymaps` and `settings.lsp`.
+(define *workspace-keymaps* #true)
+(define *lsp-settings* #true)
+(define *statusline-icon* "")
+
+;;@doc
+;; Configure multiroot: (workspace-configure! #:auto-cd #t #:keymaps #t #:lsp-settings #t #:icon "")
+(define (workspace-configure! #:auto-cd [auto-cd *auto-cd*]
+                              #:keymaps [keymaps *workspace-keymaps*]
+                              #:lsp-settings [lsp-settings *lsp-settings*]
+                              #:icon [icon *statusline-icon*])
+  (set! *auto-cd* auto-cd)
+  (set! *workspace-keymaps* keymaps)
+  (set! *lsp-settings* lsp-settings)
+  (set! *statusline-icon* icon))
 
 ;;; --- state -------------------------------------------------------------------
 
@@ -297,24 +321,171 @@
 (define (folder->lsp p)
   (hash "uri" (string-append "file://" p) "name" (basename p)))
 
-;; Best-effort: tell every language server attached to the current buffer about the
-;; workspace folders. Servers that ignore multi-root keep their own root.
+(define (active-lsp-names)
+  (with-handler (lambda (_) '()) (map lsp-client-name (get-active-lsp-clients))))
+
+(define (notify-lsp! name method params)
+  (with-handler (lambda (_) void) (send-lsp-notification name method params)))
+
+;; Server names already sent the folders/settings of the active workspace. Helix only
+;; exposes the clients of the current buffer, so servers are caught up as buffers gain focus.
+(define *lsp-told* (hash))
+
+(define (folders-event added removed)
+  (hash "event" (hash "added" (map folder->lsp added) "removed" (map folder->lsp removed))))
+
+;; Best-effort: tell the language servers of the current buffer about a folder change.
+;; Servers that ignore multi-root keep their own root.
 (define (lsp-update-folders! added removed)
-  (with-handler (lambda (_) void)
-    (for-each (lambda (client)
-                (send-lsp-notification client
-                                       "workspace/didChangeWorkspaceFolders"
-                                       (hash "event"
-                                             (hash "added" (map folder->lsp added)
-                                                   "removed" (map folder->lsp removed)))))
-              (get-active-lsp-clients))))
+  (for-each (lambda (name) (notify-lsp! name "workspace/didChangeWorkspaceFolders" (folders-event added removed)))
+            (active-lsp-names)))
+
+;;; settings.lsp: per-server config patches, reverted on close.
+
+;; Helix server name -> config before the workspace patched it.
+(define *lsp-snapshots* (hash))
+;; Helix server name -> patched config.
+(define *lsp-applied* (hash))
+
+;; The server's current `config` hash. Raises when the server is unknown or its config is
+;; not a hash, so a patch never replaces settings it could not read.
+(define (lsp-config-of name)
+  (let ([conf (json-ref (cfg.get-lsp-config name) "config" (hash))])
+    (if (hash? conf) conf (error! (string-append name " config is not a table")))))
+
+(define (send-lsp-settings! name settings)
+  (notify-lsp! name "workspace/didChangeConfiguration" (hash "settings" settings)))
+
+;; `settings.lsp` accepts nvim-lspconfig names and `settings` (multiroot.nvim) as well as
+;; Helix names and `config` (languages.toml).
+(define (apply-lsp-settings!)
+  (when *lsp-settings*
+    (let ([overrides (json-ref (ws-field "settings" (hash)) "lsp" (hash))])
+      (when (hash? overrides)
+        (for-each
+         (lambda (key)
+           (let* ([patch (hash-ref overrides key)]
+                  [name (lsp-server-name key)]
+                  [settings (deep-merge (json-ref patch "settings" (hash)) (json-ref patch "config" (hash)))])
+             (when (and (hash? settings) (not (hash-empty? settings)))
+               (with-handler (lambda (e) (complain (string-append "settings.lsp." key ": " (to-string e))))
+                 (let* ([before (if (hash-contains? *lsp-snapshots* name) (hash-ref *lsp-snapshots* name) (lsp-config-of name))]
+                        [merged (deep-merge before settings)])
+                   (cfg.set-lsp-config! name (hash "config" merged))
+                   (set! *lsp-snapshots* (hash-insert *lsp-snapshots* name before))
+                   (set! *lsp-applied* (hash-insert *lsp-applied* name merged)))))))
+         (hash-keys->list overrides))))))
+
+(define (restore-lsp-settings!)
+  (let ([live (active-lsp-names)])
+    (for-each (lambda (name)
+                (let ([before (hash-ref *lsp-snapshots* name)])
+                  (with-handler (lambda (_) void) (cfg.set-lsp-config! name (hash "config" before)))
+                  (when (member name live) (send-lsp-settings! name before))))
+              (hash-keys->list *lsp-snapshots*)))
+  (set! *lsp-snapshots* (hash))
+  (set! *lsp-applied* (hash)))
+
+;; Send folders and patched settings to the current buffer's servers that have not had them.
+(define (lsp-catch-up! force?)
+  (when *ws*
+    (for-each (lambda (name)
+                (when (or force? (not (hash-contains? *lsp-told* name)))
+                  (set! *lsp-told* (hash-insert *lsp-told* name #true))
+                  (notify-lsp! name "workspace/didChangeWorkspaceFolders" (folders-event (ws-folders) '()))
+                  (when (hash-contains? *lsp-applied* name)
+                    (send-lsp-settings! name (hash-ref *lsp-applied* name)))))
+              (active-lsp-names))))
 
 ;;@doc
-;; Send the workspace folders to the language servers of the current buffer
+;; Send the workspace folders and settings.lsp to the language servers of the current buffer
 (define (workspace-sync-lsp)
   (when (require-ws!)
-    (lsp-update-folders! (ws-folders) '())
-    (say "folders sent to language servers")))
+    (lsp-catch-up! #true)
+    (say "folders and settings sent to language servers")))
+
+;;; --- workspace keymaps ------------------------------------------------------------
+
+;; Global keymap from before the workspace keymaps were merged in, or #f.
+(define *saved-keymap* #f)
+
+(define (insert-key-path tree path value)
+  (if (null? (cdr path))
+      (hash-insert tree (car path) value)
+      (hash-insert tree
+                   (car path)
+                   (insert-key-path (let ([sub (hash-try-get tree (car path))]) (if (hash? sub) sub (hash)))
+                                    (cdr path)
+                                    value))))
+
+;; Workspace `keymaps` as a steel keymap hash, e.g. (hash "normal" (hash "space" (hash "a" ...))).
+;; lhs uses vim notation (<leader>, <C-x>, <CR>), rhs an Ex command; both are translated.
+(define (workspace-keymap-tree)
+  (let ([project-commands (names-of (ws-field "commands" '()))])
+    (foldl (lambda (spec tree)
+             (let* ([lhs (json-ref spec "lhs" #f)]
+                    [rhs (json-ref spec "rhs" #f)]
+                    [keys (and (string? lhs) (vim-keys->helix lhs))]
+                    [value (and (string? rhs) (vim-rhs->helix rhs project-commands))])
+               (if (and keys value)
+                   (foldl (lambda (mode t)
+                            (hash-insert t mode (insert-key-path (let ([m (hash-try-get t mode)]) (if (hash? m) m (hash))) keys value)))
+                          tree
+                          (vim-modes->helix (json-ref spec "mode" "n")))
+                   (begin
+                     (complain (string-append "keymap skipped: " (if (string? lhs) lhs "?") " -> " (if (string? rhs) rhs "?")))
+                     tree))))
+           (hash)
+           (let ([ks (ws-field "keymaps" '())]) (if (list? ks) ks '())))))
+
+(define (clear-keymaps!)
+  (when *saved-keymap*
+    (with-handler (lambda (_) void) (cfg.keybindings *saved-keymap*))
+    (set! *saved-keymap* #f)))
+
+(define (apply-keymaps!)
+  (clear-keymaps!)
+  (when *workspace-keymaps*
+    (let ([tree (workspace-keymap-tree)])
+      (unless (hash-empty? tree)
+        (with-handler (lambda (e) (complain (string-append "keymaps: " (to-string e))))
+          (let ([saved (deep-copy-global-keybindings)])
+            (add-global-keybinding tree)
+            (set! *saved-keymap* saved)))))))
+
+;;; --- buffer focus: auto-cd and LSP catch-up -----------------------------------------
+
+(define *last-file* #f)
+
+(define (on-focus-change!)
+  (when *ws*
+    (let ([f (current-file)])
+      (unless (equal? f *last-file*)
+        (set! *last-file* f)
+        (lsp-catch-up! #false)
+        (when (and *auto-cd* f)
+          (let ([folder (owning-folder f (ws-folders))])
+            (when (and folder (not (equal? folder (cwd))))
+              (with-handler (lambda (_) void)
+                (helix.change-current-directory folder)
+                (say (string-append "folder " (basename folder)))))))))))
+
+;; Hooks cannot be removed, so they stay registered and do nothing without a workspace.
+(register-hook 'selection-did-change (lambda (_) (with-handler (lambda (_) void) (on-focus-change!))))
+(register-hook 'document-opened (lambda (_) (with-handler (lambda (_) void) (on-focus-change!))))
+
+;;; --- statusline ---------------------------------------------------------------------
+
+;;@doc
+;; Statusline text: icon, workspace name and the current buffer's folder ("" without a workspace)
+(define (workspace-statusline)
+  (if *ws*
+      (let* ([f (current-file)]
+             [folder (and f (owning-folder f (ws-folders)))])
+        (string-append (if (equal? *statusline-icon* "") "" (string-append *statusline-icon* " "))
+                       (hash-ref *ws* "name")
+                       (if folder (string-append ":" (basename folder)) "")))
+      ""))
 
 ;;; --- loading a workspace file ------------------------------------------------------
 
@@ -369,10 +540,14 @@
     (set! *terms* (hash))
     (when (tmux-active?) (tmux-kill-prefix! "mr-"))
     (run-hooks! "on_close" #true)
+    (clear-keymaps!)
+    (restore-lsp-settings!)
     (let ([result (wipe-buffers! (ws-folders))]
           [folders (ws-folders)])
       (lsp-update-folders! '() folders)
       (set! *ws* #f)
+      (set! *lsp-told* (hash))
+      (set! *last-file* #f)
       result)))
 
 ;;@doc
@@ -392,7 +567,9 @@
   (set! *ws* ws)
   (remember! (hash-ref ws "file"))
   (change-dir! (car (hash-ref ws "folders")))
-  (lsp-update-folders! (hash-ref ws "folders") '())
+  (apply-lsp-settings!)
+  (apply-keymaps!)
+  (lsp-catch-up! #false)
   (run-hooks! "on_open" #false)
   (let ([restored (load-session!)])
     (for-each (lambda (t) (when (json-ref t "autostart" #false) (launch-terminal! t)))
@@ -417,8 +594,11 @@
   (when (require-ws!)
     (let ([ws (read-ws (hash-ref *ws* "file"))])
       (when ws
+        (restore-lsp-settings!)
         (set! *ws* ws)
-        (lsp-update-folders! (hash-ref ws "folders") '())
+        (apply-lsp-settings!)
+        (apply-keymaps!)
+        (lsp-catch-up! #true)
         (say "reloaded")))))
 
 ;;@doc
@@ -663,3 +843,62 @@
 ;;@doc
 ;; List the stacks declared in the workspace file
 (define (workspace-stack-list) (list-names "stacks" "stacks"))
+
+;;; --- commands: project commands -----------------------------------------------------------
+
+;; Run a `commands` entry. Actions: task:<name>, stack:<name>, term:<name>, scm:<steel code>.
+;; lua:<code> entries belong to multiroot.nvim and are reported instead of run.
+(define (run-project-command! entry)
+  (let* ([name (json-ref entry "name" "?")]
+         [action (json-ref entry "action" "")]
+         [parts (and (string? action) (split-at-char action #\:))])
+    (if (not parts)
+        (complain (string-append "command " name ": action must look like task:<name>"))
+        (let ([kind (car parts)] [target (cdr parts)])
+          (cond
+            [(equal? kind "task")
+             (let ([t (find-by-name (ws-field "tasks" '()) target)])
+               (if t (launch-task! t) (complain (string-append "command " name ": no task named " target))))]
+            [(equal? kind "stack")
+             (let ([s (find-by-name (ws-field "stacks" '()) target)])
+               (if s (launch-stack! s) (complain (string-append "command " name ": no stack named " target))))]
+            [(equal? kind "term")
+             (let ([t (find-by-name (ws-field "terminals" '()) target)])
+               (if t (launch-terminal! t) (complain (string-append "command " name ": no terminal named " target))))]
+            [(equal? kind "scm")
+             (with-handler (lambda (e) (complain (string-append "command " name ": " (to-string e))))
+               ;; eval-string runs in the global scope, which has none of the helix modules.
+               (eval-string "(require \"helix/misc.scm\")")
+               (eval-string target))]
+            [(equal? kind "lua") (complain (string-append "command " name ": lua actions only run in Neovim"))]
+            [else (complain (string-append "command " name ": unknown action " action))])))))
+
+(define (command-label entry)
+  (let ([desc (json-ref entry "desc" (json-ref entry "action" ""))])
+    (string-append (json-ref entry "name" "?") (if (equal? desc "") "" (string-append "  " desc)))))
+
+;;@doc
+;; Pick a project command from the workspace file, or run one by name: :workspace-cmd [name]
+(define (workspace-cmd . args)
+  (when (require-ws!)
+    (let ([items (ws-field "commands" '())])
+      (cond
+        [(null? args)
+         (pick! "workspace-commands" " Commands "
+                (map (lambda (e) (cons (command-label e) (lambda () (run-project-command! e)))) items))]
+        [(find-by-name items (car args)) => run-project-command!]
+        [else (complain (string-append "no command named " (car args)))]))))
+
+;;@doc
+;; List the project commands declared in the workspace file
+(define (workspace-cmd-list) (list-names "commands" "commands"))
+
+;;@doc
+;; Remove workspaces that no longer exist from the recent list
+(define (workspace-prune-recent)
+  (let* ([all (recent-list)]
+         [kept (filter path-exists? all)]
+         [removed (- (length all) (length kept))])
+    (ensure-dir! (data-dir))
+    (write-file! (recent-file) (if (null? kept) "" (string-append (string-join kept "\n") "\n")))
+    (say (string-append "pruned " (number->string removed) " recent workspace" (if (= removed 1) "" "s")))))
