@@ -101,6 +101,30 @@
 (check "kinds" (map (lambda (n) (hash-ref kinds n)) '(1 2 3 4 5 6 7 8)) '(marker ours marker base base marker theirs marker))
 (check "kinds outside" (hash-try-get kinds 9) #f)
 
+;;; --- side-line ---
+;; result: a / conflict 1 (ours x, theirs y1 y2) / b / merged / conflict 2 (ours z, theirs w) / c
+(define merged (string-append "a\n<<<<<<< HEAD\nx\n=======\ny1\ny2\n>>>>>>> t\nb\nmerged\n"
+                              "<<<<<<< HEAD\nz\n=======\nw\n>>>>>>> t\nc"))
+(define mrs (parse-conflicts merged))
+(define ours-text "a\nx\nb\nz\nc")             ; ours lacks the auto-merged line
+(define theirs-text "a\ny1\ny2\nb\nmerged\nw\nc")
+(check "side ours 1" (side-line mrs (car mrs) 'ours ours-text) 1)
+(check "side theirs 1" (side-line mrs (car mrs) 'theirs theirs-text) 1)
+(check "side ours 2 (drifted)" (side-line mrs (cadr mrs) 'ours ours-text) 3)
+(check "side theirs 2" (side-line mrs (cadr mrs) 'theirs theirs-text) 5)
+(check "side nearest match" (side-line (parse-conflicts "<<<<<<< a\nq\n=======\nr\n>>>>>>> b") (car (parse-conflicts "<<<<<<< a\nq\n=======\nr\n>>>>>>> b")) 'ours "q\nk\nk\nq") 0)
+(check "side empty block clamps" (side-line mrs (cadr mrs) 'ours "only") 0)
+(check "side no match estimates" (side-line mrs (car mrs) 'theirs "a\nzz\nzz\nb") 1)
+
+(check "name HEAD" (side-name "HEAD" "main") "HEAD (main)")
+(check "name detached" (side-name "HEAD" "(detached)") "HEAD")
+(check "name branch" (side-name "topic" "main") "topic")
+(check "name empty" (side-name "" "main") #f)
+(check "dir HEAD" (side-dir "ours" "HEAD (main)") "ours-HEAD-main")
+(check "dir slash" (side-dir "theirs" "feature/x") "theirs-feature-x")
+(check "dir rebase" (side-dir "theirs" "a1b2c3d (Add: thing)") "theirs-a1b2c3d-Add-thing")
+(check "dir none" (side-dir "ours" #f) "ours")
+
 ;;; --- history ---
 (define US (string (integer->char 31)))
 (define log (string-append "abc123" US "abc123full" US "Ann" US "2 days ago" US "fix: thing\n"

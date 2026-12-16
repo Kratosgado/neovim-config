@@ -10,6 +10,11 @@
 (require "helix/misc.scm")
 (require "helix/components.scm")
 (require "helix/ext.scm")
+(require (only-in "helix/keymaps.scm"
+                  merge-keybindings
+                  deep-copy-global-keybindings
+                  set-global-buffer-or-extension-keymap
+                  *reverse-buffer-map-insert*))
 (require (prefix-in helix. "helix/commands.scm"))
 (require (prefix-in helix.static. "helix/static.scm"))
 (require-builtin helix/core/text as text.)
@@ -56,6 +61,34 @@
 
 (define (buffer-text doc) (text.rope->string (editor->text doc)))
 
+;;; --- keys in conflicted buffers --------------------------------------------------------
+
+;; Keys that exist only in buffers with conflict markers: a buffer keymap (labeled keymap
+;; mapped to the document) layered on a copy of the global one, so every other key still works.
+(define CONFLICT-KEYS
+  (hash "normal"
+        (hash "space" (hash "c" (hash "o" ":diffview-conflict-ours"
+                                      "t" ":diffview-conflict-theirs"
+                                      "b" ":diffview-conflict-both"
+                                      "n" ":diffview-conflict-none"
+                                      "B" ":diffview-conflict-base"))
+              "]" (hash "x" ":diffview-conflict-next")
+              "[" (hash "x" ":diffview-conflict-prev"))))
+
+(define KEYMAP-LABEL "diffview-conflicts")
+;; Never registered: a document mapped to it falls back to the global keymap (mappings can't be removed).
+(define NO-KEYMAP-LABEL "diffview-no-conflicts")
+
+;; Rebuilt each time a buffer gains conflicts, so keys bound since then are inherited too.
+(define (register-conflict-keymap!)
+  (set-global-buffer-or-extension-keymap
+   (hash KEYMAP-LABEL (merge-keybindings (deep-copy-global-keybindings) CONFLICT-KEYS))))
+
+(define (set-conflict-keys! key on?)
+  (with-handler (lambda (e) (set-error! (string-append "diffview: conflict keys: " (to-string e))))
+    (when on? (register-conflict-keymap!))
+    (*reverse-buffer-map-insert* key (if on? KEYMAP-LABEL NO-KEYMAP-LABEL))))
+
 ;;; --- scanning --------------------------------------------------------------------------
 
 (define (scan! doc)
@@ -64,11 +97,15 @@
    (let* ([key (doc-key doc)]
           [text (buffer-text doc)]
           [regions (if (string-contains? text "<<<<<<<") (parse-conflicts text) '())])
-     (if (null? regions)
-         (set! *kinds* (hash-remove *kinds* key))
-         (begin
-           (set! *kinds* (hash-insert *kinds* key (conflict-line-kinds regions)))
-           (ensure-overlay!)))
+     (let ([had? (hash-contains? *kinds* key)])
+       (if (null? regions)
+           (begin
+             (set! *kinds* (hash-remove *kinds* key))
+             (when had? (set-conflict-keys! key #f)))
+           (begin
+             (set! *kinds* (hash-insert *kinds* key (conflict-line-kinds regions)))
+             (unless had? (set-conflict-keys! key #t))
+             (ensure-overlay!))))
      (helix.redraw))))
 
 ;; Scan once edits stop for 150 ms: a later request for the same document supersedes this one.
@@ -174,6 +211,7 @@
                (write-file! path new-text)
                (helix.reload)
                (goto-line! (+ start 1))
+               (merge-sync!)
                (scan-soon! (focused-doc))
                (when (unbox *open?*) (refresh! #f))
                (set-status! (string-append "diffview: kept " (symbol->string choice)
@@ -186,5 +224,5 @@
   (let* ([regions (parse-conflicts (buffer-text (focused-doc)))]
          [r (next-region regions (cursor-line) dir)])
     (if r
-        (goto-line! (+ 1 (hash-ref r 'start)))
+        (begin (goto-line! (+ 1 (hash-ref r 'start))) (merge-sync!))
         (set-status! "diffview: no conflicts in this buffer"))))

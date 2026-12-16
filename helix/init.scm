@@ -220,24 +220,19 @@
         (normal ("]" (h ":mini-diff-next"))
                 ("[" (h ":mini-diff-prev"))))
 
-;; diffview (plugins/diffview): <leader>g keys next to the workspace git ones, ]x / [x jump between
-;; merge conflicts. The panel reads its own keys, see plugins/diffview/keys.scm.
+;; diffview (plugins/diffview): <leader>g keys next to the workspace git ones. The panel reads its
+;; own keys, see plugins/diffview/keys.scm. The conflict keys (<leader>co/ct/cb/cn/cB, ]x / [x)
+;; exist only in buffers with conflict markers: diffview loads when one opens (lazy-load-on-text
+;; above) and binds them for that buffer, see plugins/diffview/conflicts.scm.
 (keymap (global)
         (normal (space (g (d ":diffview-open")
                           (D ":diffview-close")
                           (h ":diffview-history")
                           (f ":diffview-focus-files")
                           (t ":diffview-toggle-files")
-                          (c (o ":diffview-conflict-ours")
-                             (t ":diffview-conflict-theirs")
-                             (b ":diffview-conflict-both")
-                             (n ":diffview-conflict-none")
-                             (B ":diffview-conflict-base"))
                           (s ":diffview-stage-file")
                           (u ":diffview-unstage-file")
-                          (x ":diffview-restore-file")))
-                ("]" (x ":diffview-conflict-next"))
-                ("[" (x ":diffview-conflict-prev"))))
+                          (x ":diffview-restore-file")))))
 
 ;; gh-actions (plugins/gh-actions): <leader>gA toggles the panel on the right, <leader>gr* are
 ;; shortcuts into it. The panel reads its own keys, see plugins/gh-actions/keys.scm.

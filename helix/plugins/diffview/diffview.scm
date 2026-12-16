@@ -3,9 +3,9 @@
 ;;
 ;; A file panel docked on the left lists the changed files (conflicts, staged, changes,
 ;; untracked) with their git status. Enter opens the diff of the file against the index (or of
-;; the index against HEAD for staged files), shown by mini-diff's overlay. Merge conflicts are
-;; tinted in the buffer and resolved per region with ours / theirs / both / none; stage the file
-;; once it is clean. Each file's history lists its commits: Enter shows what a commit changed, w
+;; the index against HEAD for staged files), shown by mini-diff's overlay. A conflicted file opens
+;; as ours | result | theirs splits; its conflicts are tinted and resolved per region with
+;; ours / theirs / both / none; stage the file once it is clean. Each file's history lists its commits: Enter shows what a commit changed, w
 ;; what changed in the working file since it.
 ;;
 ;; The panel draws its own prompts and reads its own keys (ui.scm, keys.scm and render.scm
@@ -128,6 +128,7 @@
 ;;@doc
 ;; Close the diffview file panel
 (define (diffview-close)
+  (merge-close!)
   (panel-close!)
   void)
 
@@ -219,7 +220,9 @@
     (cond
       [(not path) (set-error! "diffview: this buffer has no file")]
       [(> (count-conflicts (read-file path)) 0) (set-error! "diffview: the file still has conflict markers")]
-      [else (file-git! path (list "add" "--" path) "staged the file")])
+      [else
+       (when (equal? path (merge-file)) (merge-close!))
+       (file-git! path (list "add" "--" path) "staged the file")])
     void))
 
 ;;@doc

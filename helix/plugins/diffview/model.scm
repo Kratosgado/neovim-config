@@ -15,6 +15,9 @@
          next-region
          conflict-line-kinds
          count-conflicts
+         side-line
+         side-name
+         side-dir
          parse-log
          lines-of
          join-lines
@@ -151,6 +154,66 @@
       [else (loop (cdr ls) (+ i 1) part ours base (cons (car ls) theirs) base-at sep)])))
 
 (define (count-conflicts text) (length (parse-conflicts text)))
+
+;; How a side is named in the merge layout, from its conflict marker label: "HEAD" gets the
+;; current branch ("HEAD (main)") unless HEAD is detached. #f when the marker has no label.
+(define (side-name label branch)
+  (cond
+    [(equal? (trim label) "") #f]
+    [(and (equal? (trim label) "HEAD") (string? branch) (not (starts-with-str? branch "(")))
+     (string-append "HEAD (" branch ")")]
+    [else (trim label)]))
+
+;; Snapshot directory for a side: "ours" or "ours-HEAD-main", "theirs-topic", so the path in the
+;; statusline names the side. Anything but letters, digits, . _ - becomes "-", at most 40 chars.
+(define (side-dir side name)
+  (if (not name)
+      side
+      (let* ([cs (map (lambda (c)
+                        (if (or (and (char>=? c #\a) (char<=? c #\z)) (and (char>=? c #\A) (char<=? c #\Z))
+                                (and (char>=? c #\0) (char<=? c #\9)) (memv c '(#\. #\_ #\-)))
+                            c
+                            #\-))
+                      (string->list name))]
+             [squeezed (let loop ([cs cs] [acc '()])
+                         (cond [(null? cs) (reverse acc)]
+                               [(and (char=? (car cs) #\-) (pair? acc) (char=? (car acc) #\-)) (loop (cdr cs) acc)]
+                               [else (loop (cdr cs) (cons (car cs) acc))]))]
+             [s (trim-end-matches (trim-start-matches (list->string squeezed) "-") "-")]
+             [s (if (> (string-length s) 40) (substring s 0 40) s)])
+        (if (equal? s "") side (string-append side "-" s)))))
+
+;; Where `region`'s `side` ('ours or 'theirs) lines start in that side's whole version of the
+;; file (git's stage 2 or 3, `side-text`), 0-based. The result around the conflicts is the merge,
+;; not that side, so line numbers drift: look for the side's lines verbatim and take the match
+;; nearest to where they would be if only the conflict markers differed. An empty side, or no
+;; match, gives that estimate. Always within the file.
+(define (side-line regions region side side-text)
+  (let* ([start (hash-ref region 'start)]
+         [expected (- start
+                      (foldl (lambda (r acc)
+                               (if (< (hash-ref r 'start) start)
+                                   (+ acc (- (+ 1 (- (hash-ref r 'end) (hash-ref r 'start))) (length (hash-ref r side))))
+                                   acc))
+                             0
+                             regions))]
+         [block (hash-ref region side)]
+         [lines (list->vector (lines-of side-text))]
+         [n (vector-length lines)]
+         [m (length block)]
+         [clamp (lambda (i) (max 0 (min i (- n 1))))])
+    (define (match-at? i)
+      (let loop ([j 0] [bs block])
+        (cond [(null? bs) #t]
+              [(equal? (vector-ref lines (+ i j)) (car bs)) (loop (+ j 1) (cdr bs))]
+              [else #f])))
+    (if (= m 0)
+        (clamp expected)
+        (let loop ([i 0] [best #f])
+          (cond
+            [(> (+ i m) n) (clamp (or best expected))]
+            [(and (match-at? i) (or (not best) (< (abs (- i expected)) (abs (- best expected))))) (loop (+ i 1) i)]
+            [else (loop (+ i 1) best)])))))
 
 ;; The text with `region` replaced by the lines of `choice`: 'ours, 'theirs, 'both (ours then
 ;; theirs), 'none, or 'base (diff3 only; #f when there is no base section).

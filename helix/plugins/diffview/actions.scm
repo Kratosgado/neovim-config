@@ -11,6 +11,7 @@
 (require "state.scm")
 (require "git.scm")
 (require "plugins/mini-diff/mini-diff.scm")
+(require-builtin helix/core/text as text.)
 
 (provide current-dir
          visible-rows
@@ -36,7 +37,11 @@
          file-conflicts?
          read-file
          ask!
-         move!)
+         move!
+         open-merge!
+         merge-sync!
+         merge-close!
+         merge-file)
 
 ;;; --- small helpers ---------------------------------------------------------------------
 
@@ -240,6 +245,100 @@
   (let ([hit (filter (lambda (d) (equal? (editor-document->path d) path)) (editor-all-documents))])
     (and (pair? hit) (car hit))))
 
+;;; --- merge layout --------------------------------------------------------------------
+
+;; A conflicted file opens as three views, like diffview.nvim's diff3_horizontal:
+;;   ours (git stage 2) | the working file with its markers | theirs (stage 3)
+;; The sides are snapshot files. Only the focused view can be tinted, so the conflict tint and
+;; the resolve keys work in the middle view; the sides follow the conflict under the cursor.
+;; (hash 'work path 'ours path 'theirs path 'views (hash 'ours id 'work id 'theirs id)), or #f.
+(define *merge* (box #f))
+
+;; The working file of the open merge layout, or #f.
+(define (merge-file) (let ([m (unbox *merge*)]) (and m (hash-ref m 'work))))
+
+;; The view still exists and shows `path`.
+(define (view-shows? view path)
+  (with-handler (lambda (_) #f) (equal? (editor-document->path (editor->doc-id view)) path)))
+
+(define (merge-view role)
+  (let ([m (unbox *merge*)])
+    (and m
+         (let ([v (hash-ref (hash-ref m 'views) role)])
+           (and (view-shows? v (hash-ref m role)) v)))))
+
+(define (goto-center! line)
+  (helix.goto (number->string line))
+  (helix.static.align_view_center))
+
+;; Scroll the side views to the conflict under the cursor of the middle view (or the next one).
+;; Does nothing unless the middle view is focused.
+(define (merge-sync!)
+  (let* ([m (unbox *merge*)]
+         [work-view (merge-view 'work)])
+    (when (and work-view (equal? (editor-focus) work-view))
+      (let* ([regions (parse-conflicts (text.rope->string (editor->text (editor->doc-id work-view))))]
+             [line (helix.static.get-current-line-number)]
+             [r (or (region-at regions line) (next-region regions line 1))])
+        (when r
+          (with-handler
+           (lambda (_) void)
+           (for-each (lambda (role)
+                       (let ([v (merge-view role)])
+                         (when v
+                           (editor-set-focus! v)
+                           (goto-center! (+ 1 (side-line regions r role (read-file (hash-ref m role))))))))
+                     '(ours theirs)))
+          (editor-set-focus! work-view))))))
+
+;; Close the side views of the merge layout (and their snapshot buffers), keeping the middle one.
+(define (merge-close!)
+  (let ([m (unbox *merge*)])
+    (when m
+      (for-each (lambda (role)
+                  (let ([v (merge-view role)])
+                    (when v
+                      (with-handler (lambda (_) void)
+                        (editor-set-focus! v)
+                        (helix.buffer-close)
+                        (when (equal? (editor-focus) v) (helix.static.wclose))))))
+                '(ours theirs))
+      (let ([w (merge-view 'work)]) (when w (editor-set-focus! w)))
+      (set-box! *merge* #f))))
+
+;; Open the merge layout for the conflicted file `rel` and put the cursor on its first conflict.
+(define (open-merge! rel)
+  (let* ([work (abs-path rel)]
+         [regions (parse-conflicts (read-file work))]
+         [label (lambda (key) (if (pair? regions) (hash-ref (car regions) key) ""))]
+         [ours-name (side-name (label 'ours-label) (unbox *branch*))]
+         [theirs-name (side-name (label 'theirs-label) #f)]
+         [ours (snapshot-path (side-dir "ours" ours-name) rel)]
+         [theirs (snapshot-path (side-dir "theirs" theirs-name) rel)]
+         [named (lambda (side name) (if name (string-append side " " name) side))])
+    (snapshots!
+     (list (cons ours (string-append ":2:" rel)) (cons theirs (string-append ":3:" rel)))
+     (lambda ()
+       (merge-close!)
+       (focus-editor!)
+       ;; vsplit puts the new view right of the focused one and focuses it
+       (helix.open ours)
+       (with-handler (lambda (_) void) (helix.reload))
+       (let ([ours-view (editor-focus)])
+         (helix.vsplit work)
+         (let ([work-view (editor-focus)])
+           (helix.vsplit theirs)
+           (with-handler (lambda (_) void) (helix.reload))
+           (let ([theirs-view (editor-focus)])
+             (set-box! *merge* (hash 'work work 'ours ours 'theirs theirs
+                                     'views (hash 'ours ours-view 'work work-view 'theirs theirs-view)))
+             (editor-set-focus! work-view)
+             (let ([l (first-conflict-line rel)])
+               (when l (goto-center! l)))
+             (merge-sync!)
+             (message! 'info (string-append "diffview: " (named "ours" ours-name) " | result | "
+                                            (named "theirs" theirs-name))))))))))
+
 (define (open-row! row)
   (when (and row (equal? (hash-ref row 'kind) 'file))
     (let* ([e (hash-ref row 'entry)]
@@ -249,25 +348,20 @@
            [letter (hash-ref e 'letter)]
            [work (abs-path rel)])
       (cond
-        [(equal? g 'conflict)
-         (focus-editor!)
-         (helix.open work)
-         (let ([l (first-conflict-line rel)])
-           (when l
-             (helix.goto (number->string l))
-             (helix.static.align_view_center)))]
+        [(equal? g 'conflict) (open-merge! rel)]
         [(equal? g 'untracked)
+         (merge-close!)
          (focus-editor!)
          (helix.open work)]
         [(and (equal? g 'unstaged) (equal? letter "D"))
          (let ([index (snapshot-path "index" rel)])
-           (snapshots! (list (cons index (string-append ":" rel))) (lambda () (focus-editor!) (helix.open index))))]
-        [(equal? g 'unstaged) (show-diff! work #f)]
+           (snapshots! (list (cons index (string-append ":" rel))) (lambda () (merge-close!) (focus-editor!) (helix.open index))))]
+        [(equal? g 'unstaged) (merge-close!) (show-diff! work #f)]
         [else
          (let ([head (snapshot-path "head" orig)]
                [index (snapshot-path "index" rel)])
            (snapshots! (list (cons head (string-append "HEAD:" orig)) (cons index (string-append ":" rel)))
-                       (lambda () (show-diff! index head))))]))))
+                       (lambda () (merge-close!) (show-diff! index head))))]))))
 
 ;;; --- file history ----------------------------------------------------------------------
 
