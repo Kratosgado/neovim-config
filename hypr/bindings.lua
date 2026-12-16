@@ -23,6 +23,7 @@ o.rebind("SUPER + SHIFT + D", "Containers", { tui = "omarchy-launch-podman-tui" 
 
 -- Add a new binding.
 o.bind("SUPER + SHIFT + R", "SSH", "foot -e ssh bet24")
+o.bind("SUPER + CTRL + GRAVE", "Toggle floating window peek", "omarchy-shell b.peek toggle")
 
 o.rebind("SUPER + SHIFT + T", "Telegram", "/usr/bin/Telegram")
 o.bind("SUPER + ALT + T", "Activity", { tui = "btop" })
